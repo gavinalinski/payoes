@@ -1,7 +1,6 @@
-import { PaymentLinksPanel } from "@/components/payments/payment-links-panel";
-import { getDashboardOrganization } from "@/lib/dashboard/get-organization";
+import { redirect } from "next/navigation";
+import { getPaymentsHubHref } from "@/lib/navigation/payments-tabs";
 
-export default async function PaymentLinksPage() {
-  const organization = await getDashboardOrganization();
-  return <PaymentLinksPanel organizationId={organization.id} />;
+export default function PaymentLinksPage() {
+  redirect(getPaymentsHubHref("payment-links"));
 }
