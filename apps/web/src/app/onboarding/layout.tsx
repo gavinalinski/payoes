@@ -1,6 +1,6 @@
 import type React from "react";
 import { auth } from "@/auth";
-import { findUserByEmail } from "@/lib/auth/users";
+import { findUserByEmail, findUserById } from "@/lib/auth/users";
 import { OnboardingLayout as OnboardingShell } from "@/components/layouts/onboarding-layout";
 import { redirect } from "next/navigation";
 
@@ -34,6 +34,16 @@ export default async function OnboardingRouteLayout({
 
   if (!userId) {
     redirect("/login?error=SessionExpired");
+  }
+
+  const user = await findUserById(userId);
+
+  if (
+    user &&
+    user.authProvider === "credentials" &&
+    !user.emailVerifiedAt
+  ) {
+    redirect(`/verify-email?email=${encodeURIComponent(user.email)}&pending=1`);
   }
 
   return <OnboardingShell>{children}</OnboardingShell>;
