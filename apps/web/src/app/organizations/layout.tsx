@@ -26,7 +26,7 @@ export default async function OrganizationsLayout({
   const session = await auth();
 
   if (!session?.user) {
-    redirect("/login?callbackUrl=/organizations/new");
+    redirect("/login?callbackUrl=/business/new");
   }
 
   const userId = await resolveUserId(session);
