@@ -6,11 +6,14 @@ import {
   buildChangeTrustTransactionXdr,
   getMissingTrustlines,
   getRequiredTrustlineAssets,
+  getRequiredTrustlineAssetsForMethodIds,
 } from "@/lib/stellar/trustlines";
 
 const trustlineSchema = z.object({
   action: z.enum(["check", "build"]),
   sourcePublicKey: z.string().min(1),
+  environment: z.enum(["sandbox", "production"]).optional(),
+  enabled_method_ids: z.array(z.string().uuid()).optional(),
 });
 
 export async function POST(
@@ -37,17 +40,22 @@ export async function POST(
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const { action, sourcePublicKey } = parsed.data;
+  const { action, sourcePublicKey, environment: environmentOverride, enabled_method_ids } =
+    parsed.data;
 
   try {
-    const requiredAssets = await getRequiredTrustlineAssets(
-      organization.id,
-      organization.environment,
-    );
+    const environment = environmentOverride ?? organization.environment;
+    const requiredAssets = enabled_method_ids?.length
+      ? await getRequiredTrustlineAssetsForMethodIds(
+          organization.id,
+          enabled_method_ids,
+          environment,
+        )
+      : await getRequiredTrustlineAssets(organization.id, environment);
     const missing = await getMissingTrustlines(
       sourcePublicKey,
       requiredAssets,
-      organization.environment,
+      environment,
     );
 
     if (action === "check") {
@@ -71,7 +79,7 @@ export async function POST(
     const xdr = await buildChangeTrustTransactionXdr({
       sourcePublicKey,
       assets: missing,
-      environment: organization.environment,
+      environment,
     });
 
     return NextResponse.json({
