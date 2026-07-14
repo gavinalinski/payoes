@@ -366,6 +366,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "held_amount"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "merchant"
                     },
                     "val": {
