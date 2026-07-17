@@ -26,6 +26,7 @@ export type PaymentRow = {
   description: string | null;
   checkout_url: string;
   source_type?: string;
+  payment_flow?: "direct" | "soroban" | "escrow" | "zk_shielded";
   customer_id: string | null;
   payer_address: string | null;
   tx_hash: string | null;

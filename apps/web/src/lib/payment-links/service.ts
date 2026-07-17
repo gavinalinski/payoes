@@ -448,7 +448,7 @@ export async function createPaymentLink(input: {
       customerCollection: normalizePaymentLinkCustomerCollection(
         input.customerCollection
       ),
-      metadata: input.metadata ?? null,
+      metadata: input.metadata ?? {},
       active: 1,
     })
     .returning();

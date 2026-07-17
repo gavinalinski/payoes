@@ -23,6 +23,29 @@ export function getPaymentStatusVariant(status: string) {
   }
 }
 
+export function isConfidentialPayment(
+  payment: Pick<PaymentRow, "payment_flow">,
+) {
+  return payment.payment_flow === "zk_shielded";
+}
+
+export const CONFIDENTIAL_PAYER_LABEL = "Confidential payer";
+
+export const CONFIDENTIAL_PAYER_DESCRIPTION =
+  "Payer identity is not recorded for this payment.";
+
+export function formatPayerDisplay(payment: PaymentRow) {
+  if (isConfidentialPayment(payment)) {
+    return CONFIDENTIAL_PAYER_LABEL;
+  }
+
+  if (payment.payer_address) {
+    return `${payment.payer_address.slice(0, 8)}...${payment.payer_address.slice(-4)}`;
+  }
+
+  return "-";
+}
+
 export function formatSourceType(sourceType?: string) {
   switch (sourceType) {
     case "checkout_session":

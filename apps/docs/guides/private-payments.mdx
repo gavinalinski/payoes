@@ -1,0 +1,62 @@
+---
+title: Private payments (ZK shielded)
+description: Pay privately on Stellar using shielded pool withdrawals and zero-knowledge proofs.
+---
+
+# Private payments (ZK shielded)
+
+Payoes supports a **zk_shielded** payment flow on testnet and mainnet (with KYB). Customers opt in at checkout, deposit the **exact invoice amount** into a shielded pool, then withdraw to the merchant with a Groth16 proof that breaks the on-chain link between depositor and payee.
+
+## Privacy model
+
+| Visible on-chain | Hidden |
+| --- | --- |
+| Exact withdraw amount | Which deposit funded the payment |
+| Merchant settlement address | Customer wallet address at settlement |
+| Pool deposit transaction (customer wallet visible on deposit) | Link between deposit and merchant payment |
+
+**Important:** Because the withdraw amount is exact and public, unique invoice amounts can leak metadata through timing analysis. This is a product trade-off, not a cryptographic guarantee.
+
+## Enable locally
+
+1. Build circuit artifacts and sync them to the web app:
+
+```bash
+./scripts/sync-zk-artifacts.sh
+```
+
+2. Deploy the shielded pool contract from `contracts/shielded-pool` and call `set_verifying_key` with the exported verification key.
+
+3. Set environment variables in `apps/web/.env.local`:
+
+```bash
+SOROBAN_TESTNET_SHIELDED_POOL_CONTRACT_ID=<contract_id>
+SOROBAN_TESTNET_RPC_URL=<rpc_url>
+STELLAR_TESTNET_OPERATOR_SECRET=<operator_secret>
+```
+
+4. Run database migrations `0032_zk_shielded_payments` and `0033_zk_deposit_tracking`.
+
+Private payments are available automatically when the shielded pool contract is configured for the environment.
+
+## Customer checkout flow
+
+1. Open hosted checkout from any payment link, invoice, or API payment.
+2. In the **Connect Wallet** tab, optionally enable **Pay privately**.
+3. Connect your Stellar wallet and click **Pay** — the checkout experience is the same whether private payment is enabled or not.
+
+If the customer does not enable private payment, checkout uses the normal public escrow flow.
+
+### Mainnet gate
+
+Mainnet private payments require merchant KYB (`verification_status = verified`).
+
+Payoes does not store `payerAddress` for zk_shielded payments.
+
+## Circuits
+
+Groth16 withdraw circuit sources live in `circuits/withdraw/`. Browser artifacts are served from `/zk/`.
+
+## Architecture reference
+
+Circuit sources live in `circuits/withdraw/`. The on-chain verifier is in `contracts/shielded-pool/`. End-to-end testnet verification: `scripts/verify-shielded-withdraw-e2e.mjs`.

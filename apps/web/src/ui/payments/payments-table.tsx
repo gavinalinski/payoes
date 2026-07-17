@@ -4,8 +4,15 @@ import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { formatAmountWithUnit } from "@/lib/format/amount";
+import type { Organization } from "@/lib/db/schema";
 import type { PaymentRow } from "@/lib/payments/types";
+import { getStellarExpertTxUrlIfValid } from "@/lib/stellar/explorer";
 import { PaidAmountCell } from "@/ui/payments/paid-amount-cell";
+import {
+  CONFIDENTIAL_PAYER_DESCRIPTION,
+  formatPayerDisplay,
+  isConfidentialPayment,
+} from "@/ui/payments/payment-formatters";
 import { PaymentsFilters } from "@/ui/payments/use-payment-filters";
 import { PaymentsTableSkeleton } from "@/ui/payments/payments-table-skeleton";
 import { TableEmptyState } from "@/ui/shared/table-empty-state";
@@ -45,6 +52,7 @@ const paymentsColumns = {
     "status",
     "customer",
     "payer",
+    "txHash",
     "source",
     "createdAt",
     "expiresAt",
@@ -55,6 +63,8 @@ const paymentsColumns = {
     "pricing",
     "status",
     "customer",
+    "payer",
+    "txHash",
     "source",
     "createdAt",
     "expiresAt",
@@ -92,10 +102,12 @@ function formatSourceType(sourceType?: string) {
 
 export function PaymentsTable({
   organizationId,
+  environment,
   refreshKey = 0,
   embedded = false,
 }: {
   organizationId: string;
+  environment: Organization["environment"];
   refreshKey?: number;
   embedded?: boolean;
 }) {
@@ -233,16 +245,48 @@ export function PaymentsTable({
         header: "Payer",
         minSize: 140,
         cell: ({ row }: { row: Row<PaymentRow> }) =>
-          row.original.payer_address ? (
+          isConfidentialPayment(row.original) ? (
+            <span
+              className="text-xs text-neutral-500"
+              title={CONFIDENTIAL_PAYER_DESCRIPTION}
+            >
+              {formatPayerDisplay(row.original)}
+            </span>
+          ) : row.original.payer_address ? (
             <CopyText
               value={row.original.payer_address}
               className="truncate font-mono text-xs"
             >
-              {`${row.original.payer_address.slice(0, 8)}...${row.original.payer_address.slice(-4)}`}
+              {formatPayerDisplay(row.original)}
             </CopyText>
           ) : (
             "-"
           ),
+      },
+      {
+        id: "txHash",
+        header: "Tx hash",
+        minSize: 120,
+        cell: ({ row }: { row: Row<PaymentRow> }) => {
+          const explorerUrl = getStellarExpertTxUrlIfValid(
+            row.original.tx_hash,
+            environment,
+          );
+
+          return row.original.tx_hash && explorerUrl ? (
+            <a
+              href={explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate font-mono text-xs decoration-dotted underline-offset-2 hover:underline"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {`${row.original.tx_hash.slice(0, 8)}...`}
+            </a>
+          ) : (
+            "-"
+          );
+        },
       },
       {
         id: "source",
@@ -295,11 +339,11 @@ export function PaymentsTable({
           <EditColumnsButton table={table} />
         ),
         cell: ({ row }: { row: Row<PaymentRow> }) => (
-          <RowMenuButton row={row} />
+          <RowMenuButton row={row} environment={environment} />
         ),
       },
     ],
-    [],
+    [environment],
   );
 
   const getPaymentUrl = (paymentId: string) => `/dashboard/payments/${paymentId}`;
@@ -366,7 +410,13 @@ export function PaymentsTable({
   );
 }
 
-function RowMenuButton({ row }: { row: Row<PaymentRow> }) {
+function RowMenuButton({
+  row,
+  environment,
+}: {
+  row: Row<PaymentRow>;
+  environment: Organization["environment"];
+}) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [, copyToClipboard] = useCopyToClipboard();
@@ -390,7 +440,7 @@ function RowMenuButton({ row }: { row: Row<PaymentRow> }) {
             >
               Copy payment ID
             </MenuItem>
-            {row.original.payer_address ? (
+            {row.original.payer_address && !isConfidentialPayment(row.original) ? (
               <MenuItem
                 as={Command.Item}
                 icon={Copy}
@@ -402,6 +452,38 @@ function RowMenuButton({ row }: { row: Row<PaymentRow> }) {
                 }}
               >
                 Copy payer address
+              </MenuItem>
+            ) : null}
+            {row.original.tx_hash ? (
+              <MenuItem
+                as={Command.Item}
+                icon={Copy}
+                onSelect={() => {
+                  toast.promise(copyToClipboard(row.original.tx_hash!), {
+                    success: "Copied transaction hash",
+                  });
+                  setIsOpen(false);
+                }}
+              >
+                Copy transaction hash
+              </MenuItem>
+            ) : null}
+            {getStellarExpertTxUrlIfValid(row.original.tx_hash, environment) ? (
+              <MenuItem
+                as={Command.Item}
+                icon={Link4}
+                onSelect={() => {
+                  window.open(
+                    getStellarExpertTxUrlIfValid(
+                      row.original.tx_hash,
+                      environment,
+                    )!,
+                    "_blank",
+                  );
+                  setIsOpen(false);
+                }}
+              >
+                View on Stellar Expert
               </MenuItem>
             ) : null}
             {row.original.checkout_url ? (

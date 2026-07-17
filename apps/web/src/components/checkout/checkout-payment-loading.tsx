@@ -1,4 +1,8 @@
+import { LoadingSpinner } from "@dub/ui/icons";
 import { cn } from "@dub/utils";
+import { CheckoutPaymentLoadingIndicator } from "@/components/checkout/checkout-payment-loading-indicator";
+
+export { CheckoutPaymentLoadingIndicator };
 
 type CheckoutPaymentSpinnerProps = {
   className?: string;
@@ -14,17 +18,7 @@ export function CheckoutPaymentSpinner({
   className,
   size = "sm",
 }: CheckoutPaymentSpinnerProps) {
-  return (
-    <div
-      role="status"
-      aria-label="Loading"
-      className={cn(
-        "shrink-0 animate-spin rounded-full border-2 border-blue-300 border-t-blue-700",
-        spinnerSizeClasses[size],
-        className,
-      )}
-    />
-  );
+  return <LoadingSpinner className={cn(spinnerSizeClasses[size], className)} />;
 }
 
 export type CheckoutPaymentWaitingVariant =
@@ -39,22 +33,19 @@ const waitingCopy: Record<
 > = {
   paying: {
     title: "Submitting payment",
-    description:
-      "Please confirm the transaction in your wallet if prompted.",
+    description: "Confirm the transaction in your wallet if prompted.",
   },
   confirming: {
     title: "Confirming payment",
-    description:
-      "Waiting for on-chain confirmation. This page will update automatically.",
+    description: "Waiting for on-chain confirmation. This page will update automatically.",
   },
   processing: {
     title: "Processing payment",
-    description:
-      "Your payment was detected and is being processed. This page will update automatically.",
+    description: "Your payment was detected and is being processed.",
   },
   checking: {
     title: "Checking payment",
-    description: "Looking for your transfer on the network. This may take a moment.",
+    description: "Looking for your transfer on the network.",
   },
 };
 
@@ -66,13 +57,7 @@ export function CheckoutPaymentWaitingBanner({
   const copy = waitingCopy[variant];
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-4 text-sm text-blue-800">
-      <CheckoutPaymentSpinner className="mt-0.5" />
-      <div>
-        <p className="font-medium">{copy.title}</p>
-        <p className="mt-1 text-blue-700">{copy.description}</p>
-      </div>
-    </div>
+    <CheckoutPaymentLoadingIndicator title={copy.title} description={copy.description} />
   );
 }
 

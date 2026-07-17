@@ -3,29 +3,24 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@dub/utils";
-import { Badge, Button, CopyButton, Tooltip } from "@dub/ui";
+import { AnimatedSizeContainer, Badge, Button, CopyButton, InfoTooltip, Tooltip } from "@dub/ui";
 import { Check2, LoadingSpinner } from "@dub/ui/icons";
 import { AssetIcon } from "@/ui/assets/asset-icon";
 import { getOfficialAsset } from "@/lib/payment-methods/official-assets";
-import { ConnectedWallet } from "@/ui/wallet/connected-wallet";
+import { CheckoutWalletPanel } from "@/components/checkout/checkout-wallet-panel";
 import { CheckoutSandboxBanner } from "@/components/checkout/checkout-sandbox-banner";
 import { CheckoutAlertBanner } from "@/components/checkout/checkout-error-banner";
-import {
-  getCheckoutPaymentSubtitle,
-  getCheckoutSessionExpiredMessage,
-} from "@/lib/checkout/payment-state";
-import { BusinessMark } from "@/components/business/business-mark";
-import { formatInvoiceAmount } from "@/lib/invoices/amount";
-import { formatAmountWithUnit, formatTokenWithAsset } from "@/lib/format/amount";
+import { getCheckoutSessionExpiredMessage } from "@/lib/checkout/payment-state";
+import { CheckoutOrderSummary } from "@/components/checkout/checkout-order-summary";
+import { formatTokenWithAsset } from "@/lib/format/amount";
 import { hasCustomerCollection, type PaymentLinkCustomerInput } from "@/lib/payment-links/types";
 import { getPaymentLinkCustomerInputError } from "@/lib/payment-links/validate-customer-input";
 import { CheckoutAdditionalInfoFields } from "@/components/checkout/checkout-additional-info-fields";
-import {
-  CheckoutPaymentSpinner,
-  CheckoutPaymentWaitingBanner,
-  getCheckoutPaymentWaitingVariant,
-} from "@/components/checkout/checkout-payment-loading";
+import { CheckoutPaymentWaitingBanner, getCheckoutPaymentWaitingVariant } from "@/components/checkout/checkout-payment-loading";
+import { getDocsUrl } from "@/lib/docs/url";
 import type { AllowedAsset, CheckoutData, PaymentQuote } from "./checkout-types";
+import { PaymentQrCode } from "./payment-qr-code";
+import { PaymentQrCodeSkeleton } from "./payment-qr-code-skeleton";
 
 export function getAssetDetails(asset: AllowedAsset) {
   const code = asset.asset_code;
@@ -44,8 +39,63 @@ export function getAssetDetails(asset: AllowedAsset) {
   };
 }
 
+const checkoutPaymentViewTransition = {
+  duration: 0.22,
+  ease: "easeOut" as const,
+};
+
+function PrivatePaymentOption({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+  const docsUrl = `${getDocsUrl()}/guides/private-payments`;
+
+  return (
+    <label className={cn("flex items-start gap-2 text-sm", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
+      <span className="relative mt-0.5 flex size-4 shrink-0 items-center justify-center">
+        <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+        <motion.span aria-hidden className={cn("flex size-4 items-center justify-center rounded border transition-colors duration-200 ease-out", checked ? "border-neutral-900 bg-neutral-900" : "border-neutral-300 bg-white", disabled && "opacity-50")} whileTap={disabled ? undefined : { scale: 0.92 }} transition={checkoutPaymentViewTransition}>
+          <AnimatePresence initial={false}>
+            {checked ? (
+              <motion.span key="checkmark" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.5 }} transition={checkoutPaymentViewTransition} className="flex items-center justify-center">
+                <Check2 className="size-3 text-white" />
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
+        </motion.span>
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span className="font-medium text-neutral-900">Pay privately</span>
+        <InfoTooltip content={`Your wallet won't be linked to this merchant on-chain. [Learn more](${docsUrl})`} />
+      </span>
+    </label>
+  );
+}
+
 function assetKey(asset: AllowedAsset) {
   return `${asset.asset_code}:${asset.issuer_address ?? ""}`;
+}
+
+const checkoutPanelMotion = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+type CheckoutPaymentMethod = "qr" | "wallet";
+
+function CheckoutPaymentMethodTabs({ value, onChange, disabled, compact }: { value: CheckoutPaymentMethod; onChange: (value: CheckoutPaymentMethod) => void; disabled?: boolean; compact?: boolean }) {
+  const tabs = [
+    { id: "qr" as const, label: "Pay manually" },
+    { id: "wallet" as const, label: "Wallet" },
+  ];
+
+  return (
+    <div className="flex gap-6 border-b border-neutral-200">
+      {tabs.map((tab) => (
+        <button key={tab.id} type="button" disabled={disabled} className={cn("-mb-px border-b-2 pb-3 font-medium transition-colors", compact ? "text-xs" : "text-sm", value === tab.id ? "border-neutral-900 text-neutral-900" : "border-transparent text-neutral-500 hover:text-neutral-900", disabled && "pointer-events-none opacity-50")} onClick={() => onChange(tab.id)}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function getSourceLabel(sourceType: string | null) {
@@ -59,14 +109,6 @@ function getSourceLabel(sourceType: string | null) {
     default:
       return "Payment";
   }
-}
-
-function formatCheckoutDueDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 function whenDesktop(embedded: boolean, classes?: string) {
@@ -118,6 +160,22 @@ export function RateLockCountdown({ countdown, isRefreshingRate }: { countdown: 
   );
 }
 
+function CheckoutManualPaymentFollowUp({ disabled, isChecking, isRefreshingRate, onMarkPaid }: { disabled?: boolean; isChecking?: boolean; isRefreshingRate?: boolean; onMarkPaid?: () => void }) {
+  const actionsDisabled = disabled || isChecking || isRefreshingRate;
+
+  return (
+    <div className={cn("pt-6 text-center leading-relaxed text-neutral-500", disabled ? "text-[10px]" : "text-xs")}>
+      <p>We&apos;ll automatically detect your payment.</p>
+      <p className="mt-1">
+        Not detected?{" "}
+        <button type="button" disabled={actionsDisabled} onClick={() => onMarkPaid?.()} className={cn("font-medium text-neutral-700 underline-offset-2 transition-colors hover:text-neutral-900 hover:underline", actionsDisabled && "cursor-not-allowed opacity-50 hover:no-underline")}>
+          {isChecking ? "Checking..." : "Check again"}
+        </button>
+      </p>
+    </div>
+  );
+}
+
 export type CheckoutViewProps = {
   data: CheckoutData;
   isCompleted: boolean;
@@ -125,6 +183,7 @@ export type CheckoutViewProps = {
   isSessionExpired: boolean;
   lastAttemptError: string | null | undefined;
   qrDestination: string;
+  checkoutQrValue: string;
   settlementLabel: string;
   isSandbox: boolean;
   sourceLabel: string;
@@ -144,8 +203,6 @@ export type CheckoutViewProps = {
   setIsAssetDropdownOpen: (open: boolean) => void;
   isMobileItemsOpen: boolean;
   setIsMobileItemsOpen: (open: boolean) => void;
-  paymentMode: "wallet" | "qr";
-  setPaymentMode: (mode: "wallet" | "qr") => void;
   address: string | null;
   pendingTxHash: string | null;
   isPaying: boolean;
@@ -161,41 +218,31 @@ export type CheckoutViewProps = {
   connectError: string | null;
   showQrLoading: boolean;
   dropdownRef?: React.RefObject<HTMLDivElement | null>;
+  paymentMethod?: CheckoutPaymentMethod;
   // Callbacks
+  onPaymentMethodChange?: (method: CheckoutPaymentMethod) => void;
   onConnectWallet?: () => void;
-  onUpdateWallet?: () => void;
   onPay?: () => void;
   onRetryConfirm?: () => void;
-  onCheckDeposit?: () => void;
-  isCheckingDeposit?: boolean;
-  depositCheckInfo?: string | null;
+  onManualPaymentMarkPaid?: () => void;
+  isManualChecking?: boolean;
+  onDismissAlert?: () => void;
+  paymentStatusInfo?: string | null;
   disabled?: boolean;
   embedded?: boolean;
   countdown?: string;
   customerInput?: PaymentLinkCustomerInput;
   onCustomerInputChange?: (value: PaymentLinkCustomerInput) => void;
+  usePrivatePayment?: boolean;
+  onUsePrivatePaymentChange?: (value: boolean) => void;
 };
 
-function getCheckoutErrorMessage(input: {
-  isSessionExpired: boolean;
-  sessionError?: string | null;
-  invoice?: { due_at?: string | null } | null;
-  error: string | null;
-  quoteError: string | null;
-  depositTrustlineError?: string | null;
-  networkError: string | null;
-  connectError: string | null;
-  isRefreshingRate: boolean;
-  lastAttemptError?: string | null;
-}) {
+function getCheckoutErrorMessage(input: { isSessionExpired: boolean; sessionError?: string | null; invoice?: { due_at?: string | null } | null; error: string | null; quoteError: string | null; depositTrustlineError?: string | null; networkError: string | null; connectError: string | null; isRefreshingRate: boolean; lastAttemptError?: string | null }) {
   if (input.isSessionExpired) {
     return input.sessionError ?? getCheckoutSessionExpiredMessage({ invoice: input.invoice });
   }
 
-  if (
-    input.lastAttemptError &&
-    input.error?.includes("Settlement could not be completed")
-  ) {
+  if (input.lastAttemptError && input.error?.includes("Settlement could not be completed")) {
     return null;
   }
 
@@ -208,7 +255,7 @@ type CheckoutAlert = {
   key: string;
 };
 
-function getCheckoutAlert(input: { disabled?: boolean; isCompleted?: boolean; isDetailsPanel: boolean; isPaymentPanel: boolean; detailsError: string | null; isSessionExpired: boolean; sessionError?: string | null; invoice?: { due_at?: string | null } | null; error: string | null; quoteError: string | null; depositTrustlineError?: string | null; networkError: string | null; connectError: string | null; isRefreshingRate: boolean; lastAttemptError: string | null | undefined; depositCheckInfo?: string | null }): CheckoutAlert | null {
+function getCheckoutAlert(input: { disabled?: boolean; isCompleted?: boolean; isDetailsPanel: boolean; isPaymentPanel: boolean; detailsError: string | null; isSessionExpired: boolean; sessionError?: string | null; invoice?: { due_at?: string | null } | null; error: string | null; quoteError: string | null; depositTrustlineError?: string | null; networkError: string | null; connectError: string | null; isRefreshingRate: boolean; lastAttemptError: string | null | undefined; paymentStatusInfo?: string | null }): CheckoutAlert | null {
   if (input.disabled || input.isCompleted) {
     return null;
   }
@@ -252,41 +299,99 @@ function getCheckoutAlert(input: { disabled?: boolean; isCompleted?: boolean; is
 
   if (input.isPaymentPanel && input.lastAttemptError) {
     return {
-      type: "info",
-      message: input.lastAttemptError.includes("You can pay again")
-        ? input.lastAttemptError
-        : `${input.lastAttemptError} You can pay again below using the same payment link.`,
+      type: "error",
+      message: input.lastAttemptError.includes("You can pay again") ? input.lastAttemptError : `${input.lastAttemptError} You can pay again below using the same payment link.`,
       key: `last-attempt:${input.lastAttemptError}`,
     };
   }
 
-  if (input.isPaymentPanel && input.depositCheckInfo) {
+  if (input.isPaymentPanel && input.paymentStatusInfo) {
     return {
       type: "info",
-      message: input.depositCheckInfo,
-      key: `deposit-check:${input.depositCheckInfo}`,
+      message: input.paymentStatusInfo,
+      key: `payment-status:${input.paymentStatusInfo}`,
     };
   }
 
   return null;
 }
 
-export function CheckoutView({ data, isCompleted, isProcessing = false, isSessionExpired, lastAttemptError, qrDestination, settlementLabel, isSandbox, sourceLabel, currencyCode, hasPricing, showQuoteAmountLoading, displayAmount, displayAsset, quote, rateLockLabel, isRefreshingRate, allowedAssets, selectedPaidAsset, selectedPaidAssetKey, setSelectedPaidAssetKey, isAssetDropdownOpen, setIsAssetDropdownOpen, isMobileItemsOpen, setIsMobileItemsOpen, paymentMode, setPaymentMode, address, pendingTxHash, isPaying, isConfirming = false, confirmExhausted = false, isConnecting, isFetchingQuote = false, paymentBlocked, quoteError, depositTrustlineError = null, error, networkError, connectError, showQrLoading, dropdownRef, onConnectWallet, onUpdateWallet, onPay, onRetryConfirm, onCheckDeposit, isCheckingDeposit = false, depositCheckInfo = null, disabled = false, embedded = false, countdown = "", customerInput, onCustomerInputChange }: CheckoutViewProps) {
+export function CheckoutView({
+  data,
+  isCompleted,
+  isProcessing = false,
+  isSessionExpired,
+  lastAttemptError,
+  qrDestination,
+  checkoutQrValue,
+  settlementLabel,
+  isSandbox,
+  sourceLabel,
+  currencyCode,
+  hasPricing,
+  showQuoteAmountLoading,
+  displayAmount,
+  displayAsset,
+  quote,
+  rateLockLabel,
+  isRefreshingRate,
+  allowedAssets,
+  selectedPaidAsset,
+  selectedPaidAssetKey,
+  setSelectedPaidAssetKey,
+  isAssetDropdownOpen,
+  setIsAssetDropdownOpen,
+  isMobileItemsOpen,
+  setIsMobileItemsOpen,
+  address,
+  pendingTxHash,
+  isPaying,
+  isConfirming = false,
+  confirmExhausted = false,
+  isConnecting,
+  isFetchingQuote = false,
+  paymentBlocked,
+  quoteError,
+  depositTrustlineError = null,
+  error,
+  networkError,
+  connectError,
+  showQrLoading,
+  dropdownRef,
+  paymentMethod = "qr",
+  onPaymentMethodChange,
+  onConnectWallet,
+  onPay,
+  onRetryConfirm,
+  onManualPaymentMarkPaid,
+  isManualChecking = false,
+  onDismissAlert,
+  paymentStatusInfo = null,
+  disabled = false,
+  embedded = false,
+  countdown = "",
+  customerInput,
+  onCustomerInputChange,
+  usePrivatePayment = false,
+  onUsePrivatePaymentChange,
+}: CheckoutViewProps) {
   const lineItems = data.items ?? [];
-  const isPaymentWaiting =
-    isProcessing || isPaying || isConfirming || isCheckingDeposit;
-  const showCustomerInfoFields =
-    hasCustomerCollection(data.customer_collection) &&
-    !isCompleted &&
-    !isSessionExpired &&
-    !isPaymentWaiting;
+  const privatePaymentAvailable = Boolean(data.shielded?.available);
+  const privatePaymentChecked = usePrivatePayment || data.payment.payment_flow === "zk_shielded";
+  const privatePaymentLocked = data.payment.payment_flow === "zk_shielded";
+  const showPrivatePaymentOption = paymentMethod === "wallet" && privatePaymentAvailable && (data.payment.payment_flow === "escrow" || data.payment.payment_flow === "zk_shielded");
+  const privatePaymentOption = showPrivatePaymentOption ? <PrivatePaymentOption checked={privatePaymentChecked} disabled={privatePaymentLocked || isRefreshingRate || isPaying || isConfirming || isConnecting} onChange={(checked) => onUsePrivatePaymentChange?.(checked)} /> : null;
+  const isPaymentWaiting = isProcessing || isPaying || isConfirming;
+  const showCustomerInfoFields = hasCustomerCollection(data.customer_collection) && !isCompleted && !isSessionExpired && !isPaymentWaiting;
   const customerCollectionKey = useMemo(() => JSON.stringify(data.customer_collection ?? null), [data.customer_collection]);
   const [customerPanel, setCustomerPanel] = useState<"details" | "payment">(showCustomerInfoFields ? "details" : "payment");
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [dismissedAlertKey, setDismissedAlertKey] = useState<string | null>(null);
 
   useEffect(() => {
     setCustomerPanel(showCustomerInfoFields ? "details" : "payment");
     setDetailsError(null);
+    setDismissedAlertKey(null);
   }, [showCustomerInfoFields, customerCollectionKey]);
 
   const detailsValidationError = useMemo(() => (showCustomerInfoFields ? getPaymentLinkCustomerInputError(customerInput, data.customer_collection) : null), [showCustomerInfoFields, customerInput, data.customer_collection]);
@@ -322,219 +427,79 @@ export function CheckoutView({ data, isCompleted, isProcessing = false, isSessio
     connectError,
     isRefreshingRate,
     lastAttemptError,
-    depositCheckInfo,
+    paymentStatusInfo,
   });
-  const showCheckoutAlertBanner = Boolean(checkoutAlert);
+  useEffect(() => {
+    if (!checkoutAlert) {
+      setDismissedAlertKey(null);
+    }
+  }, [checkoutAlert]);
+
+  const visibleCheckoutAlert = checkoutAlert && checkoutAlert.key !== dismissedAlertKey ? checkoutAlert : null;
+
+  function handleDismissAlert() {
+    if (!visibleCheckoutAlert) {
+      return;
+    }
+
+    setDismissedAlertKey(visibleCheckoutAlert.key);
+    onDismissAlert?.();
+  }
+
+  const showCheckoutAlertBanner = Boolean(visibleCheckoutAlert);
+
   const paymentWaitingVariant = getCheckoutPaymentWaitingVariant({
     isProcessing,
     isPaying,
     isConfirming,
   });
-  const paymentSubtitle = getCheckoutPaymentSubtitle({
-    isDetailsPanel,
-    isProcessing,
-    isSessionExpired,
-    hasLastAttemptError: Boolean(lastAttemptError),
-    invoice: data.invoice,
-    paymentWaitingVariant,
-  });
+  const paymentMethodTabsDisabled = isPaying || isConfirming || isConnecting || Boolean(paymentWaitingVariant);
+  const showPaymentMethodTabs = !isCompleted && !paymentWaitingVariant && !isSessionExpired;
 
-  function formatLineAmount(amount: string) {
-    if (hasPricing) {
-      return formatAmountWithUnit(amount, currencyCode);
-    }
-    return formatTokenWithAsset(amount, settlementLabel);
-  }
+  const paymentPanelPaddingX = disabled ? "px-8" : cn("px-5", whenDesktop(embedded, "@lg:px-10 @lg:pl-20 @lg:pr-12"));
+  const paymentPanelContentWidth = cn("w-full max-w-md", embedded ? "mx-auto" : cn("mx-auto", whenDesktop(embedded, "@lg:mx-0")));
 
   return (
-    <div className={cn("relative bg-white text-left flex flex-col flex-1 @container", embedded ? "h-dvh min-h-0 max-h-dvh overflow-hidden" : "min-h-svh", showCheckoutAlertBanner && !embedded && "pb-16")}>
-      <div className={cn("relative z-10 flex flex-col flex-1 min-h-0", embedded ? "h-full overflow-hidden" : "min-h-svh lg:min-h-0")}>
+    <div className={cn("relative bg-white text-left flex flex-col flex-1 @container", disabled ? "min-h-0 h-full" : embedded ? "h-dvh min-h-0 max-h-dvh overflow-hidden" : "min-h-svh", showCheckoutAlertBanner && !embedded && !disabled && "pb-16")}>
+      <div className={cn("relative z-10 flex flex-col flex-1 min-h-0", disabled ? "h-full" : embedded ? "h-full overflow-hidden" : "min-h-svh lg:min-h-0")}>
         {/* Hide sandbox banner when in preview (disabled) */}
         {isSandbox && !disabled ? <CheckoutSandboxBanner /> : null}
 
         <div className={cn("flex flex-1 min-h-0 flex-col", whenDesktop(embedded, "@lg:flex-row"))}>
-          {/* Order Summary (Left) */}
-          <div className={cn("flex-none border-b border-neutral-200/60 bg-neutral-50 px-4 py-4", whenDesktop(embedded, "@lg:flex-1 @lg:border-b-0 @lg:border-r"), disabled ? whenDesktop(embedded, "@lg:px-4 @lg:py-4") : whenDesktop(embedded, "@lg:px-8 @lg:py-8"))}>
-            <div className={cn("mx-auto max-w-md", disabled ? "space-y-3" : cn("space-y-4", whenDesktop(embedded, "@lg:space-y-6")))}>
-              <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-3">
-                  {data.merchant ? (
-                    <div className={cn("flex shrink-0 overflow-hidden rounded-full", disabled ? "size-7" : cn("size-8", whenDesktop(embedded, "@lg:size-10")))}>
-                      <BusinessMark
-                        organization={{
-                          name: data.merchant.name,
-                          logoUrl: data.merchant.logoUrl,
-                          logoInitials: data.merchant.logoInitials,
-                        }}
-                        className="size-full"
-                      />
-                    </div>
-                  ) : null}
-                  <div className="min-w-0">
-                    {data.invoice ? (
-                      <>
-                        <p className={cn("truncate font-semibold text-neutral-900", disabled ? "text-sm" : "text-base")}>{data.merchant?.name ?? "Merchant"}</p>
-                        <p className={cn("mt-1 truncate text-neutral-500", disabled ? "text-xs" : "text-sm")}>{data.invoice.invoice_number}</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className={cn("truncate text-neutral-500 hidden", whenDesktop(embedded, "@lg:block"), disabled ? "text-[10px]" : "text-sm")}>{sourceLabel}</p>
-                        <p className={cn("truncate font-medium text-neutral-900", disabled ? "text-xs" : cn("text-sm", whenDesktop(embedded, "@lg:text-base")))}>{data.merchant?.name ?? "Merchant"}</p>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  {data.invoice?.due_at ? (
-                    <div className={cn("hidden", whenDesktop(embedded, "@lg:block"))}>
-                      <p className="text-[10px] text-neutral-500">Due</p>
-                      <p className={cn("font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>{formatCheckoutDueDate(data.invoice.due_at)}</p>
-                    </div>
-                  ) : null}
-                  {data.invoice?.due_at ? (
-                    <div className={cn(whenDesktop(embedded, "@lg:hidden"), "space-y-2")}>
-                      <div>
-                        <p className="text-[10px] text-neutral-500">Due</p>
-                        <p className={cn("font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>{formatCheckoutDueDate(data.invoice.due_at)}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-neutral-500">Total</p>
-                        <p className={cn("font-semibold text-neutral-900", disabled ? "text-xs" : "text-sm")}>{hasPricing ? formatInvoiceAmount(data.payment.pricing_amount!, data.payment.pricing_currency!) : formatTokenWithAsset(data.payment.amount, settlementLabel)}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className={whenDesktop(embedded, "@lg:hidden")}>
-                      <p className="text-[10px] text-neutral-500">Total</p>
-                      <p className={cn("font-semibold text-neutral-900", disabled ? "text-xs" : "text-sm")}>{hasPricing ? formatInvoiceAmount(data.payment.pricing_amount!, data.payment.pricing_currency!) : formatTokenWithAsset(data.payment.amount, settlementLabel)}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {data.invoice ? (
-                <div className={cn("border-t border-neutral-200/60 pt-3", disabled ? "space-y-1" : "space-y-1.5")}>
-                  <p className={cn("text-neutral-500", disabled ? "text-[10px]" : "text-xs")}>Bill to</p>
-                  <p className={cn("font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>{data.invoice.customer.name ?? data.invoice.customer.email ?? "Customer"}</p>
-                  {data.invoice.customer.name && data.invoice.customer.email ? <p className={cn("text-neutral-500", disabled ? "text-[10px]" : "text-xs")}>{data.invoice.customer.email}</p> : null}
-                  {data.invoice.memo ? (
-                    <div className={cn("border-t border-neutral-200/60 pt-2", disabled ? "space-y-0.5" : "space-y-1")}>
-                      <p className={cn("text-neutral-500", disabled ? "text-[10px]" : "text-xs")}>Memo</p>
-                      <p className={cn("whitespace-pre-wrap text-neutral-900", disabled ? "text-xs" : "text-sm")}>{data.invoice.memo}</p>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {!data.invoice && data.payment.description?.trim() ? (
-                <div className={cn("border-t border-neutral-200/60 pt-3", disabled ? "space-y-0.5" : "space-y-1")}>
-                  <p className={cn("text-neutral-500", disabled ? "text-[10px]" : "text-xs")}>Memo</p>
-                  <p className={cn("whitespace-pre-wrap text-neutral-900", disabled ? "text-xs" : "text-sm")}>{data.payment.description}</p>
-                </div>
-              ) : null}
-
-              {/* Mobile Compact Line Items */}
-              <div className={whenDesktop(embedded, "@lg:hidden")}>
-                {lineItems.length > 0 && (
-                  <div className="border-t border-neutral-200/60 pt-3 mt-3">
-                    <button type="button" onClick={() => setIsMobileItemsOpen(!isMobileItemsOpen)} className="flex w-full cursor-pointer list-none items-center justify-between text-xs font-medium text-neutral-500 hover:text-neutral-700">
-                      <span>Show order details</span>
-                      <svg className={cn("size-4 transition-transform", isMobileItemsOpen && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {isMobileItemsOpen && (
-                        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: "easeInOut" }} className="overflow-hidden">
-                          <div className="mt-3 space-y-1.5 pb-1">
-                            {lineItems.map((item, index) => (
-                              <div key={index} className="flex justify-between text-xs text-neutral-600">
-                                <span className="truncate pr-2">
-                                  {item.quantity} × {item.description}
-                                </span>
-                                <span className="shrink-0">{formatLineAmount(item.line_amount)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )}
-              </div>
-
-              {/* Desktop Line Items */}
-              <div className={cn("hidden space-y-4", whenDesktop(embedded, "@lg:block"))}>
-                {lineItems.length > 0 ? (
-                  <div className={cn("space-y-3 border-b border-neutral-200", disabled ? "pb-3" : "pb-4")}>
-                    {lineItems.map((item, index) => (
-                      <div key={`${item.description}-${index}`} className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className={cn("font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>{item.description}</p>
-                          <p className="mt-0.5 text-[10px] text-neutral-500">
-                            {item.quantity} × {formatLineAmount(item.unit_amount)}
-                          </p>
-                        </div>
-                        <p className={cn("shrink-0 font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>{formatLineAmount(item.line_amount)}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="border-b border-neutral-200 pb-4">
-                    <p className={cn("text-neutral-500", disabled ? "text-xs" : "text-sm")}>{data.payment.description ?? "No line items for this payment."}</p>
-                  </div>
-                )}
-
-                <div className={cn("space-y-2 border-b border-neutral-200", disabled ? "pb-3" : "pb-4")}>
-                  <div className={cn("flex items-center justify-between gap-4", disabled ? "text-xs" : "text-sm")}>
-                    <span className="text-neutral-500">Subtotal</span>
-                    <span className="font-medium text-neutral-900">{hasPricing ? formatInvoiceAmount(data.payment.pricing_amount!, data.payment.pricing_currency!) : formatTokenWithAsset(data.payment.amount, settlementLabel)}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <span className={cn("font-medium text-neutral-900", disabled ? "text-xs" : "text-sm")}>Total due</span>
-                  <p className={cn("font-semibold text-neutral-900", disabled ? "text-base" : "text-lg")}>{hasPricing ? formatInvoiceAmount(data.payment.pricing_amount!, data.payment.pricing_currency!) : formatTokenWithAsset(data.payment.amount, settlementLabel)}</p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <CheckoutOrderSummary data={data} lineItems={lineItems} sourceLabel={sourceLabel} hasPricing={hasPricing} currencyCode={currencyCode} settlementLabel={settlementLabel} disabled={disabled} embedded={embedded} isMobileItemsOpen={isMobileItemsOpen} setIsMobileItemsOpen={setIsMobileItemsOpen} />
 
           {/* Payment Section (Right) */}
-          <div className={cn("relative flex min-h-0 flex-1 flex-col bg-white", whenDesktop(embedded, "@lg:sticky @lg:top-0 @lg:max-h-svh @lg:overflow-hidden"))}>
-            <div className={cn("mx-auto flex h-full w-full min-h-0 max-w-md flex-1 flex-col", disabled ? "px-4 py-4" : cn("px-6 py-8", whenDesktop(embedded, "@lg:px-12 @lg:py-8")))}>
-              <div className="shrink-0">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className={cn("font-semibold text-neutral-900", disabled ? "text-sm" : "text-base")}>{isDetailsPanel ? "Your details" : "Payment"}</h2>
-                    <p className={cn("mt-1 text-neutral-500", disabled ? "text-xs" : "text-sm")}>{paymentSubtitle}</p>
-                  </div>
-                  {isPaymentPanel && (hasPricing || disabled) && countdown ? (
-                    <div className="shrink-0">
-                      <RateLockCountdown countdown={countdown} isRefreshingRate={isRefreshingRate} />
-                    </div>
-                  ) : null}
-                </div>
-
-                {showCustomerPanelTabs ? (
-                  <div className={cn("mt-4 flex rounded-xl bg-neutral-100 p-1", disabled ? "h-9" : "h-10")}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDetailsError(null);
-                        setCustomerPanel("details");
-                      }}
-                      className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "text-xs" : "text-sm", customerPanel === "details" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950")}>
-                      Your details
-                    </button>
-                    <button type="button" disabled={isDetailsPanel && !canContinueToPayment} title={isDetailsPanel && !canContinueToPayment ? "Fill in all required fields first" : undefined} onClick={handleContinueToPayment} className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "text-xs" : "text-sm", customerPanel === "payment" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950", isDetailsPanel && !canContinueToPayment && "cursor-not-allowed opacity-50 hover:text-neutral-500")}>
-                      Payment
-                    </button>
+          <div className={cn("relative flex min-h-0 flex-1 flex-col bg-white", whenDesktop(embedded, "@lg:sticky @lg:top-0 @lg:max-h-svh @lg:overflow-y-hidden"))}>
+            <div className={cn(paymentPanelContentWidth, "shrink-0", paymentPanelPaddingX, disabled ? "pt-4" : cn("pt-5", whenDesktop(embedded, "@lg:pt-8")))}>
+              <div className="flex items-start justify-between gap-3">
+                <h2 className={cn("font-semibold text-neutral-900", disabled ? "text-sm" : "text-base")}>{isDetailsPanel ? "Your details" : "Payment"}</h2>
+                {isPaymentPanel && (hasPricing || disabled) && countdown ? (
+                  <div className="shrink-0">
+                    <RateLockCountdown countdown={countdown} isRefreshingRate={isRefreshingRate} />
                   </div>
                 ) : null}
               </div>
 
-              <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto pt-4", disabled ? "space-y-4" : "space-y-5")}>
+              {showCustomerPanelTabs ? (
+                <div className={cn("mt-4 flex rounded-xl bg-neutral-100 p-1", disabled ? "h-9" : "h-10")}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailsError(null);
+                      setCustomerPanel("details");
+                    }}
+                    className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "text-xs" : "text-sm", customerPanel === "details" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950")}>
+                    Your details
+                  </button>
+                  <button type="button" disabled={isDetailsPanel && !canContinueToPayment} title={isDetailsPanel && !canContinueToPayment ? "Fill in all required fields first" : undefined} onClick={handleContinueToPayment} className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "text-xs" : "text-sm", customerPanel === "payment" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950", isDetailsPanel && !canContinueToPayment && "cursor-not-allowed opacity-50 hover:text-neutral-500")}>
+                    Payment
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <div className={cn("min-h-0 flex-1 overflow-y-auto", disabled ? "space-y-4" : "space-y-5")}>
+              <div className={cn(paymentPanelContentWidth, "pt-4 pb-2", paymentPanelPaddingX)}>
                 {isDetailsPanel ? (
                   <div className={disabled ? "space-y-4" : "space-y-5"}>
                     <CheckoutAdditionalInfoFields
@@ -625,102 +590,75 @@ export function CheckoutView({ data, isCompleted, isProcessing = false, isSessio
                         </div>
                       ) : null}
 
-                      {/* Payment Method Selector Tabs */}
-                      <div className={cn("flex rounded-xl bg-neutral-100 p-1", disabled ? "h-9 items-center" : "", isRefreshingRate && "opacity-60")}>
-                        <button type="button" disabled={isRefreshingRate} onClick={() => setPaymentMode("wallet")} className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "py-1 text-xs" : "py-2 text-sm", paymentMode === "wallet" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950", isRefreshingRate && "cursor-not-allowed")}>
-                          Connect Wallet
-                        </button>
-                        <button type="button" disabled={isRefreshingRate} onClick={() => setPaymentMode("qr")} className={cn("flex-1 rounded-lg text-center font-semibold transition-all", disabled ? "py-1 text-xs" : "py-2 text-sm", paymentMode === "qr" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-950", isRefreshingRate && "cursor-not-allowed")}>
-                          QR Code
-                        </button>
-                      </div>
+                      {showPaymentMethodTabs ? <CheckoutPaymentMethodTabs value={paymentMethod} onChange={(method) => onPaymentMethodChange?.(method)} disabled={paymentMethodTabsDisabled} compact={disabled} /> : null}
 
-                      <AnimatePresence mode="wait">
-                        {paymentMode === "qr" ? (
-                          <motion.div key="qr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }} className={cn(disabled ? "space-y-4" : "space-y-6")}>
-                            <>
-                              <div className="flex flex-col items-center justify-center">
-                                <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3">
-                                  {showQrLoading ? (
-                                    <div className="flex size-[130px] items-center justify-center rounded-xl bg-neutral-50 animate-pulse">
-                                      <p className="text-xs font-medium text-neutral-400">{isRefreshingRate ? "Refreshing rate..." : "Loading..."}</p>
+                      <div className={cn("w-full", disabled ? "space-y-4" : undefined)}>
+                        <AnimatedSizeContainer height className="!overflow-visible" transition={checkoutPaymentViewTransition}>
+                          <AnimatePresence mode="wait" initial={false}>
+                            {paymentMethod === "wallet" ? (
+                              <motion.div key="wallet-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition}>
+                                <CheckoutWalletPanel address={address} displayAmount={displayAmount} displayAsset={displayAsset} privatePaymentOption={privatePaymentOption} preview={disabled} isPaying={isPaying} isConfirming={isConfirming} isRefreshingRate={isRefreshingRate} isConnecting={isConnecting} paymentBlocked={paymentBlocked} pendingTxHash={pendingTxHash} confirmExhausted={confirmExhausted} onConnect={onConnectWallet} onPay={onPay} onRetryConfirm={onRetryConfirm} />
+                              </motion.div>
+                            ) : (
+                              <motion.div key="qr-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition} className={cn(disabled ? "space-y-4" : "space-y-5")}>
+                                <div className="w-full">{showQrLoading ? <PaymentQrCodeSkeleton size={disabled ? "sm" : "md"} className="w-full" /> : <PaymentQrCode value={checkoutQrValue} size={disabled ? "sm" : "md"} className="w-full" />}</div>
+
+                                <div className="space-y-3">
+                                  <div className="flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Network</p>
+                                      <p className={cn("truncate text-neutral-500", disabled ? "text-xs" : "text-sm")}>Stellar</p>
                                     </div>
-                                  ) : (
-                                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`web+stellar:pay?destination=${encodeURIComponent(qrDestination)}&amount=${encodeURIComponent(displayAmount)}` + (selectedPaidAsset && selectedPaidAsset.asset_code !== "XLM" && selectedPaidAsset.issuer_address ? `&asset_code=${encodeURIComponent(selectedPaidAsset.asset_code)}&asset_issuer=${encodeURIComponent(selectedPaidAsset.issuer_address)}` : ""))}`} alt="Stellar QR Code" className={cn(disabled ? "size-[130px]" : "size-[200px]")} />
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="space-y-3">
-                                <div className="flex items-center justify-between gap-4">
-                                  <div className="min-w-0">
-                                    <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Address</p>
-                                    <p className={cn("break-all font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{qrDestination}</p>
                                   </div>
-                                  <CopyButton value={qrDestination} className={cn("shrink-0", (disabled || isRefreshingRate) && "pointer-events-none opacity-50")} />
-                                </div>
 
-                                <div className="flex items-center justify-between gap-4 border-t border-neutral-100 pt-3">
-                                  <div className="min-w-0">
-                                    <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Amount</p>
-                                    <p className={cn("truncate font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{formatTokenWithAsset(displayAmount, displayAsset)}</p>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Payment address</p>
+                                      <p className={cn("break-all font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{qrDestination}</p>
+                                    </div>
+                                    <CopyButton value={qrDestination} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
                                   </div>
-                                  <CopyButton value={displayAmount} className={cn("shrink-0", (disabled || isRefreshingRate) && "pointer-events-none opacity-50")} />
+
+                                  <div className="flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Amount</p>
+                                      <p className={cn("truncate font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{formatTokenWithAsset(displayAmount, displayAsset)}</p>
+                                    </div>
+                                    <CopyButton value={displayAmount} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
+                                  </div>
+
+                                  <CheckoutManualPaymentFollowUp disabled={disabled} isChecking={isManualChecking} isRefreshingRate={isRefreshingRate} onMarkPaid={onManualPaymentMarkPaid} />
                                 </div>
-                                {!disabled && onCheckDeposit ? (
-                                  <Button
-                                    type="button"
-                                    variant="primary"
-                                    className={cn("w-full", disabled ? "h-8 text-xs rounded-lg" : "h-10")}
-                                    text={isCheckingDeposit ? "Checking payment" : "I have paid"}
-                                    loading={isCheckingDeposit}
-                                    disabled={disabled || isCheckingDeposit || isRefreshingRate || showQrLoading}
-                                    onClick={onCheckDeposit}
-                                  />
-                                ) : null}
-                              </div>
-                            </>
-                          </motion.div>
-                        ) : (
-                          <motion.div key="wallet" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }} className="space-y-4">
-                            {address ? (
-                              <div className="space-y-2">
-                                <ConnectedWallet address={address} networkLabel={data.payment.environment === "production" ? "Public" : "Testnet"} compact className="text-center" />
-                                {onUpdateWallet ? <Button type="button" variant="secondary" className={cn("w-full", disabled ? "h-8 text-xs rounded-lg" : "h-9")} text="Update wallet" disabled={disabled || isPaying || isConfirming || isRefreshingRate} onClick={onUpdateWallet} /> : null}
-                              </div>
-                            ) : null}
-
-                            {pendingTxHash && confirmExhausted && !isConfirming ? <Button type="button" variant="secondary" className={cn("w-full", disabled ? "h-8 text-xs rounded-lg" : "h-10")} text="Retry payment confirmation" icon={isPaying ? <CheckoutPaymentSpinner /> : undefined} disabled={disabled || isRefreshingRate || isPaying} onClick={disabled ? undefined : onRetryConfirm} /> : null}
-
-                            {!address ? <Button type="button" className={cn("w-full", disabled ? "h-8 text-xs rounded-lg" : "h-10")} text={isFetchingQuote ? "Fetching quote..." : "Connect wallet"} icon={isConnecting || isFetchingQuote ? <CheckoutPaymentSpinner /> : undefined} disabled={disabled || paymentBlocked || isRefreshingRate || isConnecting} onClick={disabled ? undefined : onConnectWallet} /> : <Button type="button" className={cn("w-full", disabled ? "h-8 text-xs rounded-lg" : "h-10")} text={`Pay ${formatTokenWithAsset(displayAmount, displayAsset)}`} disabled={disabled || paymentBlocked || isRefreshingRate || Boolean(pendingTxHash)} onClick={disabled ? undefined : onPay} />}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </AnimatedSizeContainer>
+                      </div>
                     </div>
                   )
                 ) : null}
               </div>
-
-              {!embedded ? (
-                <div className={cn("mt-auto shrink-0 text-center", disabled ? "pt-3" : "pt-6")}>
-                  {disabled ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-neutral-400">
-                      <span>Powered by</span>
-                      <img src="/logo-full.png" alt="Payoes" className="h-4 w-auto brightness-90" />
-                    </span>
-                  ) : (
-                    <a href="https://payoes.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-600 transition-colors">
-                      <span>Powered by</span>
-                      <img src="/logo-full.png" alt="Payoes" className="h-4 w-auto brightness-90" />
-                    </a>
-                  )}
-                </div>
-              ) : null}
             </div>
+
+            {!embedded ? (
+              <div className={cn(paymentPanelContentWidth, "shrink-0 text-center", paymentPanelPaddingX, disabled ? "pb-4 pt-3" : "pb-8 pt-6")}>
+                {disabled ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-neutral-400">
+                    <span>Powered by</span>
+                    <img src="/logo-full.png" alt="Payoes" className="h-4 w-auto brightness-90" />
+                  </span>
+                ) : (
+                  <a href="https://payoes.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-600 transition-colors">
+                    <span>Powered by</span>
+                    <img src="/logo-full.png" alt="Payoes" className="h-4 w-auto brightness-90" />
+                  </a>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
-      <AnimatePresence mode="wait">{checkoutAlert ? <CheckoutAlertBanner key={checkoutAlert.key} type={checkoutAlert.type} message={checkoutAlert.message} /> : null}</AnimatePresence>
+      <AnimatePresence mode="wait">{visibleCheckoutAlert ? <CheckoutAlertBanner key={visibleCheckoutAlert.key} type={visibleCheckoutAlert.type} message={visibleCheckoutAlert.message} onDismiss={handleDismissAlert} /> : null}</AnimatePresence>
     </div>
   );
 }

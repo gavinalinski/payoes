@@ -27,11 +27,18 @@ import type {
   AllowedAsset,
   CheckoutData,
 } from "./checkout-types";
+import { CheckoutLoadingState } from "./checkout-loading-state";
 import { CheckoutView } from "./checkout-view";
+import { buildCheckoutManualPaymentQrValue } from "@/lib/checkout/manual-payment-qr";
 import {
+  getManualPaymentCheckMessage,
   isCheckoutProcessingStatus,
   isCheckoutSessionExpired,
 } from "@/lib/checkout/payment-state";
+import {
+  executePrivatePayment,
+  getPrivatePaymentStatusMessage,
+} from "@/lib/zk/execute-private-payment";
 
 function assetKey(asset: AllowedAsset) {
   return `${asset.asset_code}:${asset.issuer_address ?? ""}`;
@@ -90,33 +97,6 @@ function getInitialPaidAssetKey(allowedAssets: AllowedAsset[]) {
   return assetKey(allowedAssets[0]!);
 }
 
-function CheckoutLoadingState() {
-  return (
-    <div className="relative min-h-svh bg-white">
-      <div className="relative z-10 flex min-h-svh flex-col">
-        <div className="flex flex-1 flex-col lg:flex-row">
-          <div className="flex-1 border-b border-neutral-200/60 bg-neutral-50 px-6 py-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-16">
-            <div className="mx-auto max-w-md space-y-6">
-              <div className="h-12 w-48 animate-pulse rounded-md bg-neutral-200/50" />
-              <div className="h-32 animate-pulse rounded-md bg-neutral-200/50" />
-            </div>
-          </div>
-          <div className="relative w-full bg-white lg:w-[480px] lg:shrink-0">
-            <div className="relative z-10 px-6 py-10 lg:px-10 lg:py-16">
-              <div className="mx-auto max-w-sm space-y-4">
-                <div className="h-10 animate-pulse rounded-md bg-neutral-100/80" />
-                <div className="h-10 animate-pulse rounded-md bg-neutral-100/80" />
-                <div className="h-11 animate-pulse rounded-md bg-neutral-100/80" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
 export function CheckoutClient({
   paymentId,
   embedded = false,
@@ -128,7 +108,7 @@ export function CheckoutClient({
   const [error, setError] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [paymentMode, setPaymentMode] = useState<"wallet" | "qr">("wallet");
+  const [usePrivatePayment, setUsePrivatePayment] = useState(false);
   const [selectedPaidAssetKey, setSelectedPaidAssetKey] = useState("");
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
   const [isMobileItemsOpen, setIsMobileItemsOpen] = useState(false);
@@ -137,10 +117,11 @@ export function CheckoutClient({
   );
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmExhausted, setConfirmExhausted] = useState(false);
-  const [isCheckingDeposit, setIsCheckingDeposit] = useState(false);
-  const [depositCheckInfo, setDepositCheckInfo] = useState<string | null>(null);
+  const [isManualChecking, setIsManualChecking] = useState(false);
+  const [paymentStatusInfo, setPaymentStatusInfo] = useState<string | null>(null);
   const [customerInput, setCustomerInput] = useState<PaymentLinkCustomerInput>({});
   const [restoredPaymentId, setRestoredPaymentId] = useState(paymentId);
+  const [paymentMethod, setPaymentMethod] = useState<"qr" | "wallet">("qr");
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -159,6 +140,7 @@ export function CheckoutClient({
     setRestoredPaymentId(paymentId);
     setPendingTxHash(getStoredCheckoutTxHash(paymentId));
     setConfirmExhausted(false);
+    setPaymentMethod("qr");
   }
 
   const environment = data?.payment.environment ?? "sandbox";
@@ -166,15 +148,28 @@ export function CheckoutClient({
     address,
     connect,
     disconnect,
+    clearErrors: clearWalletErrors,
     isConnecting,
     networkError,
     connectError,
   } = useStellarWallet(environment, { restoreSession: false });
 
-  const handleUpdateWallet = useCallback(async () => {
-    await disconnect();
-    await connect();
-  }, [connect, disconnect]);
+  const handlePaymentMethodChange = useCallback(
+    async (method: "qr" | "wallet") => {
+      setPaymentMethod(method);
+      if (method === "qr") {
+        setUsePrivatePayment(false);
+        await disconnect();
+      }
+    },
+    [disconnect],
+  );
+
+  const handleDismissAlert = useCallback(() => {
+    setError(null);
+    setPaymentStatusInfo(null);
+    clearWalletErrors();
+  }, [clearWalletErrors]);
 
   const allowedAssets = useMemo(
     () => data?.payment.allowed_assets ?? [],
@@ -251,6 +246,9 @@ export function CheckoutClient({
     }
 
     setData(json);
+    if (json.payment.payment_flow === "zk_shielded") {
+      setUsePrivatePayment(true);
+    }
     const firstAsset = json.payment.allowed_assets[0];
     if (firstAsset) {
       setSelectedPaidAssetKey(getInitialPaidAssetKey(json.payment.allowed_assets));
@@ -266,96 +264,6 @@ export function CheckoutClient({
     void load();
   }, [paymentId, refreshCheckout]);
 
-  useEffect(() => {
-    const isPayCompleted = data?.payment.status === "completed";
-    const isPayExpired = data
-      ? isCheckoutSessionExpired(data.payment)
-      : false;
-    const isPayProcessing = data
-      ? isCheckoutProcessingStatus(data.payment.status)
-      : false;
-    const pollAddress =
-      data?.payment.deposit_address ?? data?.payment.receiving_address;
-
-    if (isPayCompleted || isPayExpired || isPayProcessing) {
-      return;
-    }
-
-    const interval = setInterval(async () => {
-      try {
-        const statusResponse = await fetch(`/api/checkout/${paymentId}`);
-        if (statusResponse.ok) {
-          const statusData = await statusResponse.json() as CheckoutData;
-          if (statusData.payment.status === "completed") {
-            setData(statusData);
-            clearInterval(interval);
-            return;
-          }
-
-          if (statusData.payment.status === "refunded") {
-            setPendingTxHash(null);
-            sessionStorage.removeItem(`payoes:checkout-tx:${paymentId}`);
-            setError(null);
-            setData(statusData);
-            return;
-          }
-
-          if (
-            isCheckoutProcessingStatus(statusData.payment.status) ||
-            statusData.payment.status === "pending"
-          ) {
-            setData(statusData);
-          }
-        }
-
-        if (data?.payment.payment_flow !== "escrow" && pollAddress && data?.payment.memo) {
-          const horizonUrl = getHorizonUrl(data.payment.environment);
-          const server = new Horizon.Server(horizonUrl);
-          const response = await server
-            .transactions()
-            .forAccount(pollAddress)
-            .order("desc")
-            .limit(10)
-            .call();
-
-          for (const tx of response.records) {
-            if (tx.memo === data.payment.memo && tx.successful) {
-              const verified = await confirmPayment(tx.hash);
-              if (verified) {
-                clearInterval(interval);
-                break;
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Auto-detect polling error:", err);
-      }
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [
-    data?.payment.deposit_address,
-    data?.payment.receiving_address,
-    data?.payment.memo,
-    data?.payment.status,
-    data?.payment.session_error,
-    data?.payment.payment_flow,
-    paymentId,
-  ]);
-
-  const displayAmount = hasPricing
-    ? (quote?.paid_amount ??
-      data?.payment.quoted_paid_amount ??
-      data?.payment.amount ??
-      "0")
-    : (data?.payment.amount ?? "0");
-  const displayAsset =
-    selectedPaidAsset?.asset_code ??
-    data?.payment.paid_asset?.asset_code ??
-    data?.payment.settlement_asset.asset_code ??
-    "XLM";
-
   const reloadCheckoutData = useCallback(async () => {
     const response = await fetch(`/api/checkout/${paymentId}`);
     const json = (await response.json()) as CheckoutData & { error?: string };
@@ -367,55 +275,11 @@ export function CheckoutClient({
         json.payment.last_attempt_error
       ) {
         setError(null);
-        setDepositCheckInfo(null);
       }
     }
 
     return json;
   }, [paymentId]);
-
-  useEffect(() => {
-    const shouldPoll =
-      (data != null && isCheckoutProcessingStatus(data.payment.status)) ||
-      Boolean(pendingTxHash);
-
-    if (!shouldPoll) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      void (async () => {
-        if (!data) {
-          return;
-        }
-
-        try {
-          if (data.payment.payment_flow === "escrow") {
-            await fetch(`/api/checkout/${paymentId}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "check_deposit",
-                tx_hash: pendingTxHash ?? undefined,
-              }),
-            });
-          }
-        } catch {
-          // Fall through to reload below.
-        }
-
-        await reloadCheckoutData();
-      })();
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [
-    data?.payment.payment_flow,
-    data?.payment.status,
-    paymentId,
-    pendingTxHash,
-    reloadCheckoutData,
-  ]);
 
   const confirmPayment = useCallback(
     async (txHash: string) => {
@@ -489,6 +353,156 @@ export function CheckoutClient({
     },
     [address, paymentId, reloadCheckoutData],
   );
+
+  const recheckCheckoutPayment = useCallback(async () => {
+    if (!data) {
+      return { refreshed: null, depositCheckError: null };
+    }
+
+    let depositCheckError: string | null = null;
+    const pollAddress =
+      data.payment.deposit_address ?? data.payment.receiving_address;
+    const canDetectByMemo = data.payment.payment_flow === "direct";
+
+    try {
+      if (data.payment.payment_flow === "escrow") {
+        const response = await fetch(`/api/checkout/${paymentId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "check_deposit",
+            tx_hash: pendingTxHash ?? undefined,
+          }),
+        });
+
+        if (!response.ok && response.status !== 202) {
+          const payload = (await response.json().catch(() => ({}))) as {
+            error?: string;
+          };
+
+          if (response.status === 409 && payload.error) {
+            depositCheckError = payload.error;
+            setError(payload.error);
+          }
+        }
+      }
+
+      if (canDetectByMemo && pollAddress && data.payment.memo) {
+        const horizonUrl = getHorizonUrl(data.payment.environment);
+        const server = new Horizon.Server(horizonUrl);
+        const response = await server
+          .transactions()
+          .forAccount(pollAddress)
+          .order("desc")
+          .limit(10)
+          .call();
+
+        for (const tx of response.records) {
+          if (tx.memo === data.payment.memo && tx.successful) {
+            await confirmPayment(tx.hash);
+            break;
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Payment recheck error:", err);
+    }
+
+    const refreshed = await reloadCheckoutData();
+
+    if (refreshed.payment?.status === "refunded") {
+      setPendingTxHash(null);
+      sessionStorage.removeItem(`payoes:checkout-tx:${paymentId}`);
+      setError(null);
+    }
+
+    return { refreshed, depositCheckError };
+  }, [confirmPayment, data, paymentId, pendingTxHash, reloadCheckoutData]);
+
+  const handleManualPaymentMarkPaid = useCallback(async () => {
+    setIsManualChecking(true);
+    setPaymentStatusInfo(null);
+
+    try {
+      const { refreshed, depositCheckError } = await recheckCheckoutPayment();
+
+      if (depositCheckError) {
+        return;
+      }
+
+      if (!refreshed?.payment) {
+        setPaymentStatusInfo(
+          "We couldn't refresh the payment status. Please try again.",
+        );
+        return;
+      }
+
+      setPaymentStatusInfo(
+        getManualPaymentCheckMessage(refreshed.payment.status),
+      );
+    } finally {
+      setIsManualChecking(false);
+    }
+  }, [recheckCheckoutPayment]);
+
+  useEffect(() => {
+    const isPayCompleted = data?.payment.status === "completed";
+    const isPayExpired = data
+      ? isCheckoutSessionExpired(data.payment)
+      : false;
+    const isPayProcessing = data
+      ? isCheckoutProcessingStatus(data.payment.status)
+      : false;
+
+    if (isPayCompleted || isPayExpired || isPayProcessing) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      void recheckCheckoutPayment().then(({ refreshed }) => {
+        if (
+          refreshed?.payment.status === "completed" ||
+          refreshed?.payment.status === "refunded"
+        ) {
+          clearInterval(interval);
+        }
+      });
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [
+    data?.payment.status,
+    data?.payment.session_error,
+    recheckCheckoutPayment,
+  ]);
+
+  useEffect(() => {
+    const shouldPoll =
+      (data != null && isCheckoutProcessingStatus(data.payment.status)) ||
+      Boolean(pendingTxHash);
+
+    if (!shouldPoll) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      void recheckCheckoutPayment();
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [data?.payment.status, pendingTxHash, recheckCheckoutPayment]);
+
+  const displayAmount = hasPricing
+    ? (quote?.paid_amount ??
+      data?.payment.quoted_paid_amount ??
+      data?.payment.amount ??
+      "0")
+    : (data?.payment.amount ?? "0");
+  const displayAsset =
+    selectedPaidAsset?.asset_code ??
+    data?.payment.paid_asset?.asset_code ??
+    data?.payment.settlement_asset.asset_code ??
+    "XLM";
 
   useEffect(() => {
     if (
@@ -598,8 +612,43 @@ export function CheckoutClient({
 
     setIsPaying(true);
     setError(null);
+    setPaymentStatusInfo(null);
 
     try {
+      if (usePrivatePayment || data.payment.payment_flow === "zk_shielded") {
+        const shielded = data.shielded;
+        if (
+          !shielded?.payment_id_hash ||
+          !shielded.recipient_hash ||
+          !shielded.amount_stroops
+        ) {
+          throw new Error("Private payment is not available for this checkout.");
+        }
+
+        await executePrivatePayment({
+          paymentId,
+          checkout: data,
+          shielded: {
+            payment_id_hash: shielded.payment_id_hash,
+            pool_contract_id: shielded.pool_contract_id,
+            recipient_hash: shielded.recipient_hash,
+            amount_stroops: shielded.amount_stroops,
+            amount_label:
+              shielded.amount_label ?? shielded.amount_stroops,
+          },
+          walletAddress: address,
+          paidAsset: selectedPaidAsset,
+          onStatus: (status) => {
+            setPaymentStatusInfo(getPrivatePaymentStatusMessage(status));
+          },
+          onOptedIn: refreshCheckout,
+        });
+
+        setPaymentStatusInfo(null);
+        await refreshCheckout();
+        return;
+      }
+
       const buildResponse = await fetch(`/api/checkout/${paymentId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -672,99 +721,6 @@ export function CheckoutClient({
     }
   }
 
-  async function handleCheckDeposit() {
-    if (!data || isCheckingDeposit || isRefreshingRate) {
-      return;
-    }
-
-    setIsCheckingDeposit(true);
-    setDepositCheckInfo(null);
-    setError(null);
-
-    try {
-      const response = await fetch(`/api/checkout/${paymentId}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "check_deposit",
-          tx_hash: pendingTxHash ?? undefined,
-        }),
-      });
-
-      const payload = (await response.json()) as {
-        status?: string;
-        detected?: boolean;
-        error?: string;
-        setup?: string[];
-      };
-
-      if (!response.ok) {
-        const setupHint =
-          payload.setup && payload.setup.length > 0
-            ? ` ${payload.setup.join(" ")}`
-            : "";
-
-        if (response.status === 409 && payload.status === "settlement_failed") {
-          setError(
-            (payload.error ??
-              "Settlement could not be completed. Please contact the merchant.") +
-              setupHint,
-          );
-          await reloadCheckoutData();
-          return;
-        }
-
-        setError((payload.error ?? "Unable to check payment") + setupHint);
-        return;
-      }
-
-      if (payload.status === "completed") {
-        setDepositCheckInfo(null);
-        await reloadCheckoutData();
-        return;
-      }
-
-      if (payload.status === "refunded") {
-        setPendingTxHash(null);
-        sessionStorage.removeItem(`payoes:checkout-tx:${paymentId}`);
-        setDepositCheckInfo(null);
-        setError(null);
-        await reloadCheckoutData();
-        return;
-      }
-
-      if (
-        payload.status === "processing" ||
-        payload.status === "deposit_received" ||
-        payload.status === "refunding" ||
-        payload.status === "settling" ||
-        response.status === 202
-      ) {
-        setDepositCheckInfo(
-          "Payment detected. Processing your transaction. This may take a moment.",
-        );
-        await reloadCheckoutData();
-        return;
-      }
-
-      if (payload.status === "settlement_failed") {
-        setError(
-          "Settlement could not be completed. Please contact the merchant if your funds were not returned.",
-        );
-        await reloadCheckoutData();
-        return;
-      }
-
-      setDepositCheckInfo(
-        "Payment not detected yet. Please wait a moment and try again.",
-      );
-    } catch {
-      setError("Unable to check payment. Please try again.");
-    } finally {
-      setIsCheckingDeposit(false);
-    }
-  }
-
   useCheckoutEmbed({
     embedded,
     paymentId,
@@ -821,6 +777,11 @@ export function CheckoutClient({
   const lastAttemptError = data.payment.last_attempt_error;
   const qrDestination =
     data.payment.deposit_address ?? data.payment.receiving_address;
+  const checkoutQrValue = buildCheckoutManualPaymentQrValue({
+    destination: qrDestination,
+    amount: displayAmount,
+    paidAsset: selectedPaidAsset,
+  });
   const settlementLabel = data.payment.settlement_asset.asset_code;
   const isSandbox = data.payment.environment === "sandbox";
   const sourceLabel = getSourceLabel(data.payment.source_type);
@@ -843,6 +804,7 @@ export function CheckoutClient({
       isSessionExpired={isSessionExpired}
       lastAttemptError={lastAttemptError}
       qrDestination={qrDestination}
+      checkoutQrValue={checkoutQrValue}
       settlementLabel={settlementLabel}
       isSandbox={isSandbox}
       sourceLabel={sourceLabel}
@@ -863,8 +825,6 @@ export function CheckoutClient({
       setIsAssetDropdownOpen={setIsAssetDropdownOpen}
       isMobileItemsOpen={isMobileItemsOpen}
       setIsMobileItemsOpen={setIsMobileItemsOpen}
-      paymentMode={paymentMode}
-      setPaymentMode={setPaymentMode}
       address={address}
       pendingTxHash={pendingTxHash}
       isPaying={isPaying}
@@ -880,14 +840,14 @@ export function CheckoutClient({
       connectError={connectError}
       showQrLoading={showQrLoading}
       dropdownRef={dropdownRef}
+      paymentMethod={paymentMethod}
+      onPaymentMethodChange={(method) => void handlePaymentMethodChange(method)}
       onConnectWallet={() => void connect()}
-      onUpdateWallet={() => void handleUpdateWallet()}
       onPay={() => void handlePay()}
-      onCheckDeposit={
-        data.payment.payment_flow === "escrow" ? () => void handleCheckDeposit() : undefined
-      }
-      isCheckingDeposit={isCheckingDeposit}
-      depositCheckInfo={depositCheckInfo}
+      onDismissAlert={handleDismissAlert}
+      paymentStatusInfo={paymentStatusInfo}
+      usePrivatePayment={usePrivatePayment}
+      onUsePrivatePaymentChange={setUsePrivatePayment}
       onRetryConfirm={() => {
         setConfirmExhausted(false);
         setIsConfirming(true);
@@ -895,6 +855,10 @@ export function CheckoutClient({
           setIsConfirming(false);
         });
       }}
+      onManualPaymentMarkPaid={() => {
+        void handleManualPaymentMarkPaid();
+      }}
+      isManualChecking={isManualChecking}
       customerInput={customerInput}
       onCustomerInputChange={setCustomerInput}
       embedded={embedded}

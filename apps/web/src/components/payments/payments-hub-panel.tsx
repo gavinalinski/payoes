@@ -6,11 +6,18 @@ import { CreatePaymentMenu } from "@/components/payments/create-payment-menu";
 import { InvoicesListPanel } from "@/components/payments/invoices-list-panel";
 import { PaymentLinksListPanel } from "@/components/payments/payment-links-list-panel";
 import { PaymentsListPanel } from "@/components/payments/payments-list-panel";
+import type { Organization } from "@/lib/db/schema";
 import { parsePaymentsTab } from "@/lib/navigation/payments-tabs";
 import { useSetDashboardPageHeader } from "@/ui/layout/dashboard-page-header-context";
 import { PaymentsTabs } from "@/ui/payments/payments-tabs";
 
-export function PaymentsHubPanel({ organizationId }: { organizationId: string }) {
+export function PaymentsHubPanel({
+  organizationId,
+  environment,
+}: {
+  organizationId: string;
+  environment: Organization["environment"];
+}) {
   const searchParams = useSearchParams();
   const activeTab = parsePaymentsTab(searchParams.get("tab"));
   const [reloadKey, setReloadKey] = useState(0);
@@ -46,6 +53,7 @@ export function PaymentsHubPanel({ organizationId }: { organizationId: string })
         {activeTab === "payment-intents" ? (
           <PaymentsListPanel
             organizationId={organizationId}
+            environment={environment}
             embedded
             reloadKey={reloadKey}
           />

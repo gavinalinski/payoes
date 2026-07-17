@@ -18,7 +18,7 @@ The payment quote repair migration is `0027_repair_payment_quote_columns.sql`. I
 
 ### Smart Contract
 
-The unified `Payoes` contract is located at `contracts/src`.
+The unified `Payoes` contract is located at `contracts/payoes/src`.
 
 The contract:
 

@@ -11,7 +11,10 @@ export default async function PaymentsPage() {
         <div className="text-sm text-muted-foreground">Loading payments...</div>
       }
     >
-      <PaymentsHubPanel organizationId={organization.id} />
+      <PaymentsHubPanel
+        organizationId={organization.id}
+        environment={organization.environment}
+      />
     </Suspense>
   );
 }

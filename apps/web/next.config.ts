@@ -4,8 +4,8 @@ import type { NextConfig } from "next";
 
 const repoRoot = path.resolve(__dirname, "../..");
 
-loadEnv({ path: path.join(repoRoot, ".env.local") });
-loadEnv({ path: path.join(repoRoot, ".env") });
+loadEnv({ path: path.join(repoRoot, ".env.local"), override: true });
+loadEnv({ path: path.join(repoRoot, ".env"), override: true });
 
 const nextjsPort = process.env.NEXTJS_PORT?.trim();
 

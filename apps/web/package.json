@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:setup": "node scripts/db-setup.mjs",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "test:zk": "tsx --test src/lib/zk/shielded.test.ts src/lib/zk/shielded.e2e.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1080.0",
@@ -34,10 +35,12 @@
     "@stellar/stellar-sdk": "^16.1.0",
     "bcryptjs": "^3.0.3",
     "canvas-confetti": "^1.9.4",
+    "circomlibjs": "^0.1.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "currency-codes": "^2.2.0",
     "drizzle-orm": "^0.45.2",
+    "lottie-react": "^2.4.1",
     "lucide-react": "^1.17.0",
     "motion": "^12.23.22",
     "next": "16.2.10",
@@ -45,6 +48,7 @@
     "nodemailer": "^9.0.3",
     "persona": "^5.8.0",
     "postgres": "^3.4.9",
+    "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hook-form": "^7.81.0",
@@ -52,6 +56,7 @@
     "recharts": "^3.9.2",
     "remark-gfm": "^4.0.1",
     "shadcn": "^4.13.0",
+    "snarkjs": "^0.7.5",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",
     "tsup": "8.5.1",
@@ -62,6 +67,7 @@
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.16",
@@ -72,6 +78,7 @@
     "eslint-config-next": "16.2.10",
     "postcss-import": "^16.1.0",
     "tailwindcss": "^3.4.4",
+    "tsx": "^4.20.6",
     "typescript": "^5"
   }
 }

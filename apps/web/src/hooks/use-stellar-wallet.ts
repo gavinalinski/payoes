@@ -112,6 +112,11 @@ export function useStellarWallet(
     setConnectError(null);
   }, []);
 
+  const clearErrors = useCallback(() => {
+    setNetworkError(null);
+    setConnectError(null);
+  }, []);
+
   return {
     address,
     walletProvider,
@@ -121,6 +126,7 @@ export function useStellarWallet(
     isReady,
     connect,
     disconnect,
+    clearErrors,
     networkLabel: getNetworkLabel(environment),
   };
 }

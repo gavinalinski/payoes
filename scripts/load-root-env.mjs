@@ -8,8 +8,8 @@ const repoRoot = path.resolve(
 );
 
 export function loadRootEnv() {
-  config({ path: path.join(repoRoot, ".env.local") });
-  config({ path: path.join(repoRoot, ".env") });
+  config({ path: path.join(repoRoot, ".env.local"), override: true });
+  config({ path: path.join(repoRoot, ".env"), override: true });
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
 

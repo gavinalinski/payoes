@@ -1,18 +1,6 @@
-[package]
-name = "payoes"
-version = "0.1.0"
-edition = "2021"
-publish = false
-
-[lib]
-crate-type = ["lib", "cdylib"]
-doctest = false
-
-[dependencies]
-soroban-sdk = "25"
-
-[dev-dependencies]
-soroban-sdk = { version = "25", features = ["testutils"] }
+[workspace]
+members = ["payoes", "shielded-pool"]
+resolver = "2"
 
 [profile.release]
 opt-level = "z"

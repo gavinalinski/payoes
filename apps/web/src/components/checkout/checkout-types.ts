@@ -48,8 +48,17 @@ export type CheckoutData = {
     receiving_address: string;
     deposit_address: string | null;
     memo: string | null;
-    payment_flow: "direct" | "soroban" | "escrow";
+    payment_flow: "direct" | "soroban" | "escrow" | "zk_shielded";
   };
+  shielded?: {
+    available: boolean;
+    enabled: boolean;
+    payment_id_hash: string | null;
+    pool_contract_id: string | null;
+    recipient_hash: string | null;
+    amount_stroops: string | null;
+    amount_label: string | null;
+  } | null;
   items: CheckoutLineItem[];
   merchant: {
     name: string;
@@ -57,5 +66,6 @@ export type CheckoutData = {
     logoInitials: string;
   } | null;
   invoice?: CheckoutInvoiceDetails | null;
+  merchant_memo?: string | null;
   customer_collection?: PaymentLinkCustomerCollection | null;
 };

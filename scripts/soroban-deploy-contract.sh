@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CONTRACTS_ROOT="${REPO_ROOT}/contracts"
+PAYOES_MANIFEST="${CONTRACTS_ROOT}/payoes/Cargo.toml"
 WASM_PATH="${CONTRACTS_ROOT}/target/wasm32v1-none/release/payoes.wasm"
 
 NETWORK="testnet"
@@ -203,8 +204,8 @@ echo "Source public key: ${SOURCE_PUBLIC_KEY}"
 
 (
   cd "${CONTRACTS_ROOT}"
-  run cargo test -p payoes
-  run stellar contract build --package payoes
+  run cargo test -p payoes --manifest-path "${PAYOES_MANIFEST}"
+  run stellar contract build --manifest-path "${PAYOES_MANIFEST}"
 )
 
 if [[ ! -f "${WASM_PATH}" ]]; then

@@ -14,9 +14,12 @@ import { cn } from "@dub/utils";
 import type { HTMLProps } from "react";
 import { SmoothSkeleton } from "@/ui/shared/smooth-skeleton";
 import {
+  CONFIDENTIAL_PAYER_DESCRIPTION,
+  CONFIDENTIAL_PAYER_LABEL,
   formatMerchantSettlementAmount,
   formatPaidAmount,
   getPaymentStatusVariant,
+  isConfidentialPayment,
 } from "./payment-formatters";
 
 export function PaymentDetailsColumn({
@@ -47,7 +50,22 @@ export function PaymentDetailsColumn({
           ),
         }
       : null,
-    payment?.payer_address
+    isConfidentialPayment(payment ?? { payment_flow: undefined })
+      ? {
+          id: "payer",
+          icon: <Wallet className="size-3.5 shrink-0" />,
+          text: (
+            <span className="text-xs text-neutral-600">
+              <span className="font-medium text-neutral-900">
+                {CONFIDENTIAL_PAYER_LABEL}
+              </span>
+              <span className="mt-0.5 block text-neutral-500">
+                {CONFIDENTIAL_PAYER_DESCRIPTION}
+              </span>
+            </span>
+          ),
+        }
+      : payment?.payer_address
       ? {
           id: "payer",
           icon: <Wallet className="size-3.5 shrink-0" />,

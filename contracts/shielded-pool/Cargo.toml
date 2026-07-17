@@ -1,0 +1,17 @@
+[package]
+name = "payoes-shielded-pool"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+ethnum = "1.5"
+soroban-poseidon = "26"
+soroban-sdk = { version = "26", features = ["hazmat-crypto"] }
+
+[dev-dependencies]
+soroban-sdk = { version = "26", features = ["testutils", "hazmat-crypto"] }

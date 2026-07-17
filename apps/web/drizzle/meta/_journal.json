@@ -218,6 +218,20 @@
       "when": 1784359200000,
       "tag": "0031_integration_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1784445600000,
+      "tag": "0032_zk_shielded_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1784532000000,
+      "tag": "0033_zk_deposit_tracking",
+      "breakpoints": true
     }
   ]
 }

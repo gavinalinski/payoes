@@ -1,0 +1,12 @@
+# Generated circuit build outputs (per-circuit artifacts/ folders)
+**/artifacts/
+
+# Local npm installs for circom/snarkjs toolchains
+**/node_modules/
+
+# Stray circom/snarkjs outputs if compiled outside artifacts/
+**/*.r1cs
+**/*.sym
+**/*.ptau
+**/*_0000.zkey
+**/withdraw_js/

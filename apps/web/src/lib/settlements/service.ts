@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { invoices, payments, type Organization } from "@/lib/db/schema";
 import { serializePaymentAssets } from "@/lib/assets/serialize";
 import type { SettlementConversionRow } from "@/lib/payments/types";
-import { isStellarTransactionHash } from "@/lib/stellar/transaction-hash";
+import { resolvePaymentSettlementTxHash } from "@/lib/payments/settlement/tx-hash";
 
 export type SettlementSortOrder = "asc" | "desc";
 
@@ -15,12 +15,27 @@ export type ListSettlementsQuery = {
   sortOrder?: SettlementSortOrder;
 };
 
-function isOnChainSettlementPayment(payment: typeof payments.$inferSelect) {
+function isSettlementDashboardRow(payment: typeof payments.$inferSelect) {
   if (payment.metadata?.manual === "true") {
     return false;
   }
 
-  return isStellarTransactionHash(payment.txHash);
+  if (!resolvePaymentSettlementTxHash(payment)) {
+    return false;
+  }
+
+  if (payment.paymentFlow === "zk_shielded") {
+    return true;
+  }
+
+  if (!payment.paidAsset) {
+    return false;
+  }
+
+  return (
+    payment.paidAsset !== payment.settlementAsset ||
+    Boolean(payment.quotedSettlementAmount)
+  );
 }
 
 function mapSettlementRow(
@@ -28,6 +43,7 @@ function mapSettlementRow(
   invoiceMap: Map<string, string>,
 ): SettlementConversionRow {
   const assets = serializePaymentAssets(payment);
+  const settlementTxHash = resolvePaymentSettlementTxHash(payment);
 
   return {
     payment_id: payment.publicId,
@@ -44,9 +60,10 @@ function mapSettlementRow(
     pricing_currency: payment.pricingCurrency,
     quote_rate: payment.quoteRate,
     settlement_quote_rate: payment.settlementQuoteRate,
-    tx_hash: isStellarTransactionHash(payment.txHash) ? payment.txHash : null,
+    tx_hash: settlementTxHash,
     confirmed_at: payment.confirmedAt?.toISOString() ?? null,
     converted_on_chain:
+      payment.paymentFlow !== "zk_shielded" &&
       payment.paidAsset !== payment.settlementAsset &&
       Boolean(payment.quotedSettlementAmount),
   };
@@ -70,13 +87,7 @@ async function loadSettlementRows(
     .orderBy(desc(payments.confirmedAt))
     .limit(limit);
 
-  const filtered = completed.filter(
-    (payment) =>
-      isOnChainSettlementPayment(payment) &&
-      payment.paidAsset &&
-      (payment.paidAsset !== payment.settlementAsset ||
-        Boolean(payment.quotedSettlementAmount)),
-  );
+  const filtered = completed.filter(isSettlementDashboardRow);
 
   const invoiceIds = filtered
     .map((payment) => payment.invoiceId)

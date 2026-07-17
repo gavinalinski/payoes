@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckoutView } from "@/components/checkout/checkout-view";
 import type { CheckoutData } from "@/components/checkout/checkout-types";
+import { CheckoutView } from "@/components/checkout/checkout-view";
 import { getPaymentLinkCheckoutPreviewUrl } from "@/lib/payment-links/preview-url";
 import { DEFAULT_PAYMENT_LINK_CUSTOMER_COLLECTION } from "@/lib/payment-links/types";
 import { BrowserPreviewFrame } from "@/ui/invoices/browser-preview-frame";
@@ -10,8 +10,7 @@ import { BrowserPreviewFrame } from "@/ui/invoices/browser-preview-frame";
 const DEMO_ALLOWED_ASSETS = [
   {
     asset_code: "USDC",
-    issuer_address:
-      "GBBD47IF6LWK7P7MDEVFA4DJ7ZTLZ5SSSU3PG3TK23OJZ7CTYYIB6W2U",
+    issuer_address: "GBBD47IF6LWK7P7MDEVFA4DJ7ZTLZ5SSSU3PG3TK23OJZ7CTYYIB6W2U",
   },
   { asset_code: "XLM", issuer_address: null },
 ] as const;
@@ -19,20 +18,12 @@ const DEMO_ALLOWED_ASSETS = [
 const DEMO_AMOUNT = "49.00";
 
 export function PaymentGateway() {
-  const [paymentMode, setPaymentMode] = useState<"wallet" | "qr">("wallet");
   const [isMobileItemsOpen, setIsMobileItemsOpen] = useState(false);
-  const [selectedPaidAssetKey, setSelectedPaidAssetKey] = useState(
-    "USDC:GBBD47IF6LWK7P7MDEVFA4DJ7ZTLZ5SSSU3PG3TK23OJZ7CTYYIB6W2U",
-  );
+  const [selectedPaidAssetKey, setSelectedPaidAssetKey] = useState("USDC:GBBD47IF6LWK7P7MDEVFA4DJ7ZTLZ5SSSU3PG3TK23OJZ7CTYYIB6W2U");
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
 
   const mockCheckoutData = useMemo<CheckoutData>(() => {
-    const selectedPaidAsset =
-      DEMO_ALLOWED_ASSETS.find(
-        (asset) =>
-          `${asset.asset_code}:${asset.issuer_address ?? ""}` ===
-          selectedPaidAssetKey,
-      ) ?? DEMO_ALLOWED_ASSETS[0];
+    const selectedPaidAsset = DEMO_ALLOWED_ASSETS.find((asset) => `${asset.asset_code}:${asset.issuer_address ?? ""}` === selectedPaidAssetKey) ?? DEMO_ALLOWED_ASSETS[0];
 
     return {
       payment: {
@@ -79,21 +70,16 @@ export function PaymentGateway() {
   const selectedPaidAsset = mockCheckoutData.payment.paid_asset;
 
   return (
-    <div
-      className="flex size-full items-start justify-center overflow-hidden [mask-image:linear-gradient(black_55%,transparent)]"
-      aria-hidden
-    >
+    <div className="flex size-full items-start justify-center overflow-hidden [mask-image:linear-gradient(black_55%,transparent)]" aria-hidden>
       <div className="origin-top scale-[0.72] sm:scale-[0.80]">
-        <BrowserPreviewFrame
-          url={getPaymentLinkCheckoutPreviewUrl()}
-          className="w-[400px]"
-        >
+        <BrowserPreviewFrame url={getPaymentLinkCheckoutPreviewUrl()} className="w-[400px]">
           <CheckoutView
             data={mockCheckoutData}
             isCompleted={false}
             isSessionExpired={false}
             lastAttemptError={null}
             qrDestination="G..."
+            checkoutQrValue="web+stellar:pay?destination=G...&amount=0"
             settlementLabel="USDC"
             isSandbox
             sourceLabel="Payment link"
@@ -113,8 +99,6 @@ export function PaymentGateway() {
             setIsAssetDropdownOpen={setIsAssetDropdownOpen}
             isMobileItemsOpen={isMobileItemsOpen}
             setIsMobileItemsOpen={setIsMobileItemsOpen}
-            paymentMode={paymentMode}
-            setPaymentMode={setPaymentMode}
             address={null}
             pendingTxHash={null}
             isPaying={false}

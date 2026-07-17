@@ -1,0 +1,41 @@
+import {
+  calculateMerchantSettlementAmount,
+  calculatePlatformFeeAmount,
+} from "@/constants/payments/defaults";
+import type { Payment } from "@/lib/db/schema";
+
+export function resolveGrossSettlementAmount(payment: Payment) {
+  return (
+    payment.quotedSettlementAmount ??
+    payment.quotedPaidAmount ??
+    payment.amount
+  );
+}
+
+export function resolvePlatformFeeAmount(payment: Payment) {
+  if (payment.platformFeeAmount && Number(payment.platformFeeAmount) > 0) {
+    return payment.platformFeeAmount;
+  }
+
+  return calculatePlatformFeeAmount(resolveGrossSettlementAmount(payment));
+}
+
+export function resolveMerchantSettlementAmount(payment: Payment) {
+  if (payment.merchantSettlementAmount) {
+    return payment.merchantSettlementAmount;
+  }
+
+  return calculateMerchantSettlementAmount(resolveGrossSettlementAmount(payment));
+}
+
+export function resolveSettlementAmounts(payment: Payment) {
+  const gross = resolveGrossSettlementAmount(payment);
+  const platformFee = resolvePlatformFeeAmount(payment);
+  const merchantNet = resolveMerchantSettlementAmount(payment);
+
+  return { gross, platformFee, merchantNet };
+}
+
+export function settlementAmountToStroops(amount: string) {
+  return BigInt(Math.round(Number(amount) * 10_000_000));
+}

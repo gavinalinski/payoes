@@ -20,26 +20,19 @@ function serializePresentationForApi(presentation: InvoicePresentation) {
   };
 }
 
-export function InvoicePreviewPanel({
-  organizationId,
-  presentation,
-  environment,
-}: {
-  organizationId: string;
-  presentation: InvoicePresentation;
-  environment: "sandbox" | "production";
-}) {
+export function InvoicePreviewPanel({ organizationId, presentation, environment }: { organizationId: string; presentation: InvoicePresentation; environment: "sandbox" | "production" }) {
   const [tab, setTab] = useState<PreviewTab>("payment");
   const [emailHtml, setEmailHtml] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [previewOrigin, setPreviewOrigin] = useState<string | null>(null);
-  
+
   // Responsive / Mobile preview states
   const [previewDevice, setPreviewDevice] = useState<"responsive" | "mobile">("responsive");
-  const [paymentMode, setPaymentMode] = useState<"wallet" | "qr">("wallet");
   const [isMobileItemsOpen, setIsMobileItemsOpen] = useState(false);
   const [selectedPaidAssetKey, setSelectedPaidAssetKey] = useState("USDC:GBBD47IF6LWK7P7MDEVFA4DJ7ZTLZ5SSSU3PG3TK23OJZ7CTYYIB6W2U");
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
+  const [previewPaymentMethod, setPreviewPaymentMethod] = useState<"qr" | "wallet">("qr");
+  const [previewUsePrivatePayment, setPreviewUsePrivatePayment] = useState(false);
 
   useEffect(() => {
     setPreviewOrigin(window.location.origin);
@@ -71,11 +64,7 @@ export function InvoicePreviewPanel({
       })
       .catch((error: unknown) => {
         if (active) {
-          setEmailError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load email preview",
-          );
+          setEmailError(error instanceof Error ? error.message : "Unable to load email preview");
         }
       });
 
@@ -85,10 +74,7 @@ export function InvoicePreviewPanel({
   }, [organizationId, presentation]);
 
   const checkoutPreviewUrl = useMemo(() => {
-    return getInvoiceCheckoutPreviewUrl(
-      presentation,
-      previewOrigin ?? undefined,
-    );
+    return getInvoiceCheckoutPreviewUrl(presentation, previewOrigin ?? undefined);
   }, [presentation, previewOrigin]);
 
   const mockCheckoutData = useMemo<CheckoutData>(() => {
@@ -97,9 +83,7 @@ export function InvoicePreviewPanel({
       { asset_code: "XLM", issuer_address: null },
     ];
 
-    const selectedPaidAsset = allowedAssets.find(
-      (asset) => `${asset.asset_code}:${asset.issuer_address ?? ""}` === selectedPaidAssetKey
-    ) ?? allowedAssets[0]!;
+    const selectedPaidAsset = allowedAssets.find((asset) => `${asset.asset_code}:${asset.issuer_address ?? ""}` === selectedPaidAssetKey) ?? allowedAssets[0]!;
 
     return {
       payment: {
@@ -146,6 +130,7 @@ export function InvoicePreviewPanel({
           email: presentation.customer.email,
         },
       },
+      shielded: { available: true },
     };
   }, [presentation, environment, selectedPaidAssetKey]);
 
@@ -157,29 +142,19 @@ export function InvoicePreviewPanel({
     <div className="flex h-full min-h-0 flex-col">
       <div className="mb-4">
         <p className="text-content-default text-sm font-medium">Preview</p>
-        <p className="text-content-subtle text-xs">
-          {environment === "production" ? "Production invoice" : "Test invoice"}
-        </p>
+        <p className="text-content-subtle text-xs">{environment === "production" ? "Production invoice" : "Test invoice"}</p>
       </div>
 
       <div className="mb-4 flex items-center justify-between">
         <div className="flex gap-1">
-          {([
-            ["payment", "Payment page"],
-            ["pdf", "Invoice PDF"],
-            ["email", "Email"],
-          ] as const).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setTab(value)}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                tab === value
-                  ? "bg-bg-muted text-content-default"
-                  : "text-content-subtle hover:text-content-default",
-              )}
-            >
+          {(
+            [
+              ["payment", "Payment page"],
+              ["pdf", "Invoice PDF"],
+              ["email", "Email"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setTab(value)} className={cn("rounded-md px-3 py-1.5 text-sm font-medium transition-colors", tab === value ? "bg-bg-muted text-content-default" : "text-content-subtle hover:text-content-default")}>
               {label}
             </button>
           ))}
@@ -187,30 +162,10 @@ export function InvoicePreviewPanel({
 
         {tab === "payment" ? (
           <div className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1">
-            <button
-              type="button"
-              onClick={() => setPreviewDevice("responsive")}
-              className={cn(
-                "rounded-md p-1 transition-all",
-                previewDevice === "responsive"
-                  ? "bg-white text-neutral-900 shadow-sm"
-                  : "text-neutral-400 hover:text-neutral-600",
-              )}
-              title="Desktop (Responsive)"
-            >
+            <button type="button" onClick={() => setPreviewDevice("responsive")} className={cn("rounded-md p-1 transition-all", previewDevice === "responsive" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-400 hover:text-neutral-600")} title="Desktop (Responsive)">
               <Monitor className="size-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => setPreviewDevice("mobile")}
-              className={cn(
-                "rounded-md p-1 transition-all",
-                previewDevice === "mobile"
-                  ? "bg-white text-neutral-900 shadow-sm"
-                  : "text-neutral-400 hover:text-neutral-600",
-              )}
-              title="Mobile"
-            >
+            <button type="button" onClick={() => setPreviewDevice("mobile")} className={cn("rounded-md p-1 transition-all", previewDevice === "mobile" ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-400 hover:text-neutral-600")} title="Mobile">
               <Smartphone className="size-4" />
             </button>
           </div>
@@ -224,74 +179,53 @@ export function InvoicePreviewPanel({
           </div>
         ) : null}
 
-        {tab === "email" ? (
-          <div className="flex h-full flex-col overflow-hidden rounded-md border border-neutral-200 bg-white">
-            {emailHtml ? (
-              <iframe
-                title="Invoice email preview"
-                srcDoc={emailHtml}
-                className="h-full min-h-0 w-full flex-1 border-0"
-              />
-            ) : emailError ? (
-              <div className="text-content-subtle flex min-h-[200px] flex-1 items-center justify-center text-sm">
-                {emailError}
-              </div>
-            ) : (
-              <div className="text-content-subtle flex min-h-[200px] flex-1 items-center justify-center text-sm">
-                Loading email preview...
-              </div>
-            )}
-          </div>
-        ) : null}
+        {tab === "email" ? <div className="flex h-full flex-col overflow-hidden rounded-md border border-neutral-200 bg-white">{emailHtml ? <iframe title="Invoice email preview" srcDoc={emailHtml} className="h-full min-h-0 w-full flex-1 border-0" /> : emailError ? <div className="text-content-subtle flex min-h-[200px] flex-1 items-center justify-center text-sm">{emailError}</div> : <div className="text-content-subtle flex min-h-[200px] flex-1 items-center justify-center text-sm">Loading email preview...</div>}</div> : null}
 
         {tab === "payment" ? (
-          <BrowserPreviewFrame
-            url={checkoutPreviewUrl}
-            className={cn(
-              "h-full mx-auto transition-[width] duration-500 ease-in-out",
-              previewDevice === "mobile" ? "w-[375px]" : "w-full"
-            )}
-          >
+          <BrowserPreviewFrame url={checkoutPreviewUrl} className={cn("h-full mx-auto transition-[width] duration-500 ease-in-out", previewDevice === "mobile" ? "w-[375px]" : "w-full")}>
             <CheckoutView
-              data={mockCheckoutData}
-              isCompleted={false}
-              isSessionExpired={false}
-              lastAttemptError={null}
-              qrDestination="G..."
-              settlementLabel="USDC"
-              isSandbox={environment === "sandbox"}
-              sourceLabel="Invoice"
-              currencyCode={presentation.currencyCode ?? "USD"}
-              hasPricing={hasPricing}
-              showQuoteAmountLoading={false}
-              displayAmount={presentation.amount}
-              displayAsset={selectedPaidAsset?.asset_code ?? "USDC"}
-              quote={null}
-              rateLockLabel="Rate locked"
-              isRefreshingRate={false}
-              allowedAssets={allowedAssets}
-              selectedPaidAsset={selectedPaidAsset}
-              selectedPaidAssetKey={selectedPaidAssetKey}
-              setSelectedPaidAssetKey={setSelectedPaidAssetKey}
-              isAssetDropdownOpen={isAssetDropdownOpen}
-              setIsAssetDropdownOpen={setIsAssetDropdownOpen}
-              isMobileItemsOpen={isMobileItemsOpen}
-              setIsMobileItemsOpen={setIsMobileItemsOpen}
-              paymentMode={paymentMode}
-              setPaymentMode={setPaymentMode}
-              address={null}
-              pendingTxHash={null}
-              isPaying={false}
-              isConnecting={false}
-              paymentBlocked={false}
-              quoteError={null}
-              error={null}
-              networkError={null}
-              connectError={null}
-              showQrLoading={false}
-              disabled={true}
-              countdown="02:45"
-            />
+                data={mockCheckoutData}
+                isCompleted={false}
+                isSessionExpired={false}
+                lastAttemptError={null}
+                qrDestination="G..."
+                checkoutQrValue="web+stellar:pay?destination=G...&amount=0"
+                settlementLabel="USDC"
+                isSandbox={environment === "sandbox"}
+                sourceLabel="Invoice"
+                currencyCode={presentation.currencyCode ?? "USD"}
+                hasPricing={hasPricing}
+                showQuoteAmountLoading={false}
+                displayAmount={presentation.amount}
+                displayAsset={selectedPaidAsset?.asset_code ?? "USDC"}
+                quote={null}
+                rateLockLabel="Rate locked"
+                isRefreshingRate={false}
+                allowedAssets={allowedAssets}
+                selectedPaidAsset={selectedPaidAsset}
+                selectedPaidAssetKey={selectedPaidAssetKey}
+                setSelectedPaidAssetKey={setSelectedPaidAssetKey}
+                isAssetDropdownOpen={isAssetDropdownOpen}
+                setIsAssetDropdownOpen={setIsAssetDropdownOpen}
+                isMobileItemsOpen={isMobileItemsOpen}
+                setIsMobileItemsOpen={setIsMobileItemsOpen}
+                address={null}
+                pendingTxHash={null}
+                isPaying={false}
+                isConnecting={false}
+                paymentBlocked={false}
+                quoteError={null}
+                error={null}
+                networkError={null}
+                connectError={null}
+                showQrLoading={false}
+                paymentMethod={previewPaymentMethod}
+                onPaymentMethodChange={setPreviewPaymentMethod}
+                usePrivatePayment={previewUsePrivatePayment}
+                onUsePrivatePaymentChange={setPreviewUsePrivatePayment}
+                disabled={true}
+                countdown="02:45"
+              />
           </BrowserPreviewFrame>
         ) : null}
       </div>

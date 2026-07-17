@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { customers, payments, type Organization, type Payment } from "@/lib/db/schema";
+import { customers, organizations, payments, type Organization, type Payment } from "@/lib/db/schema";
 import type { AllowedAsset } from "@/lib/assets/types";
 import { resolveAssetConfig } from "@/lib/assets/config";
 import {
@@ -14,6 +14,7 @@ import { getCustomerByPublicId } from "@/lib/customers/service";
 import type { InvoiceCurrencyCode } from "@/lib/invoices/currencies";
 import { buildPaymentQuote } from "@/lib/pricing/quotes";
 import { normalizeStellarAmount } from "@/lib/stellar/amount";
+import { resolvePaymentSettlementTxHash } from "@/lib/payments/settlement/tx-hash";
 import { resolveStellarTransactionHash } from "@/lib/stellar/transaction-hash";
 import {
   getEscrowDepositAddress,
@@ -210,6 +211,8 @@ export async function createPayment(input: {
       allowedAssets: dbAllowedAssets(assetConfig.allowed_assets),
       receivingAddress: wallet.stellarAddress,
       depositAddress: getEscrowDepositAddress(input.environment, publicId),
+      paymentAuthorizationHash: null,
+      shieldedPoolContractId: null,
       sorobanContractId: getSorobanConfig(input.environment).contractId,
       description: input.description?.trim() || null,
       metadata: input.metadata ?? null,
@@ -542,13 +545,14 @@ export function serializePayment(
     source_type: payment.sourceType,
     customer_id: options?.customerPublicId ?? null,
     payer_address: payment.payerAddress,
+    payment_flow: payment.paymentFlow,
     deposit_address: payment.depositAddress,
     deposit_tx_hash: resolveStellarTransactionHash(payment.depositTxHash),
     settlement_tx_hash: resolveStellarTransactionHash(payment.settlementTxHash),
     refund_tx_hash: resolveStellarTransactionHash(payment.refundTxHash),
     received_amount: payment.receivedAmount,
     refund_reason: payment.refundReason,
-    tx_hash: resolveStellarTransactionHash(payment.txHash),
+    tx_hash: resolvePaymentSettlementTxHash(payment),
     confirmed_at: payment.confirmedAt,
     expires_at: payment.expiresAt,
     created_at: payment.createdAt,

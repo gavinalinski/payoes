@@ -36,8 +36,19 @@ export function getEscrowDepositAddress(
   const id = BigInt(`0x${createHash("sha256").update(paymentId).digest("hex").slice(0, 16)}`);
   return encodeMuxedAccountToAddress(
     encodeMuxedAccount(operatorAddress, id.toString()),
-    true,
   );
+}
+
+export function resolveEscrowDepositAddress(input: {
+  environment: Organization["environment"];
+  publicId: string;
+  depositAddress?: string | null;
+}) {
+  if (input.depositAddress?.startsWith("M")) {
+    return input.depositAddress;
+  }
+
+  return getEscrowDepositAddress(input.environment, input.publicId);
 }
 
 export const isEscrowConfigured = isStellarOperatorConfigured;

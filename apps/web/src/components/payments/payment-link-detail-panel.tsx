@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertBlock } from "@/components/shared/alert-block";
 import { useAsyncData } from "@/hooks/use-async-data";
+import { readJsonResponse } from "@/lib/http/read-json-response";
 import { getPaymentsHubHref } from "@/lib/navigation/payments-tabs";
 import type { PaymentLinkRow } from "@/lib/payments/types";
 import { PaymentLinkDetailSkeleton } from "@/ui/payments/payment-link-detail-skeleton";
@@ -42,7 +43,9 @@ export function PaymentLinkDetailPanel({
     const response = await fetch(
       `/api/organizations/${organizationId}/payment-links/${linkId}`,
     );
-    const data = (await response.json()) as PaymentLinkRow & { error?: string };
+    const data = await readJsonResponse<PaymentLinkRow & { error?: string }>(
+      response,
+    );
 
     if (!response.ok) {
       throw new Error(data.error ?? "Payment link not found");

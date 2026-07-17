@@ -33,7 +33,7 @@ import { FormTextarea } from "@/ui/forms/form-textarea";
 import { ValidatedSubmitButton } from "@/ui/forms/validated-submit-button";
 import { InvoiceLineItemsEditor } from "@/ui/invoices/invoice-line-items-editor";
 import { PaymentLinkCreateShell } from "@/ui/payment-links/payment-link-create-shell";
-import { cn } from "@dub/utils";
+import { cn } from "@/lib/utils";
 
 type CreatePaymentLinkField = keyof CreatePaymentLinkFormValues;
 

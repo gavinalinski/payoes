@@ -30,7 +30,12 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "expired",
 ]);
 
-export const paymentFlowEnum = pgEnum("payment_flow", ["direct", "soroban", "escrow"]);
+export const paymentFlowEnum = pgEnum("payment_flow", [
+  "direct",
+  "soroban",
+  "escrow",
+  "zk_shielded",
+]);
 
 export const blockchainStatusEnum = pgEnum("blockchain_status", [
   "not_started",
@@ -526,6 +531,11 @@ export const payments = pgTable(
     platformFeeAmount: text("platform_fee_amount").notNull().default("0"),
     merchantSettlementAmount: text("merchant_settlement_amount"),
     paymentAuthorizationHash: text("payment_authorization_hash"),
+    shieldedPoolContractId: text("shielded_pool_contract_id"),
+    zkNullifier: text("zk_nullifier"),
+    zkDepositTxHash: text("zk_deposit_tx_hash"),
+    zkLeafIndex: integer("zk_leaf_index"),
+    zkWithdrawTxHash: text("zk_withdraw_tx_hash"),
     receivingAddress: text("receiving_address").notNull(),
     depositAddress: text("deposit_address"),
     payerAddress: text("payer_address"),

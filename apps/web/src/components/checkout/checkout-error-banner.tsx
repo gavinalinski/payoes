@@ -1,14 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { motion } from "motion/react";
 import { cn } from "@dub/utils";
 
 export type CheckoutAlertType = "info" | "error";
 
-type CheckoutAlertBannerProps = {
-  type: CheckoutAlertType;
-  message: string;
-};
+const CHECKOUT_ALERT_AUTO_DISMISS_MS = 6000;
 
 const typeStyles: Record<CheckoutAlertType, string> = {
   error:
@@ -16,7 +14,31 @@ const typeStyles: Record<CheckoutAlertType, string> = {
   info: "border-checkout-info-banner-border bg-checkout-info-banner text-checkout-info-banner-foreground",
 };
 
-export function CheckoutAlertBanner({ type, message }: CheckoutAlertBannerProps) {
+type CheckoutAlertBannerProps = {
+  type: CheckoutAlertType;
+  message: string;
+  onDismiss?: () => void;
+  autoDismissMs?: number;
+};
+
+export function CheckoutAlertBanner({
+  type,
+  message,
+  onDismiss,
+  autoDismissMs = CHECKOUT_ALERT_AUTO_DISMISS_MS,
+}: CheckoutAlertBannerProps) {
+  useEffect(() => {
+    if (!onDismiss) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      onDismiss();
+    }, autoDismissMs);
+
+    return () => window.clearTimeout(timer);
+  }, [autoDismissMs, message, onDismiss]);
+
   return (
     <motion.div
       role="alert"

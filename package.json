@@ -28,7 +28,11 @@
     "db:migrate": "npm run db:migrate --workspace=web",
     "db:setup": "npm run db:setup --workspace=web",
     "db:studio": "npm run db:studio --workspace=web",
+    "circuits:build": "bash circuits/withdraw/build.sh",
+    "zk:sync": "bash scripts/sync-zk-artifacts.sh",
+    "test:zk": "npm run test:zk --workspace=web",
     "soroban:deploy": "bash scripts/soroban-deploy-contract.sh",
+    "soroban:deploy-shielded-pool": "bash scripts/soroban-deploy-shielded-pool.sh",
     "email:dev": "npm run dev --workspace=@payoes/email",
     "docs:dev": "cd apps/docs && npx mintlify@latest dev --port 3001"
   }

@@ -8,6 +8,11 @@ import type { Organization } from "@/lib/db/schema";
 import type { PaymentRow } from "@/lib/payments/types";
 import { AssetAmountCell } from "@/ui/assets/asset-amount-cell";
 import { PaidAmountCell } from "@/ui/payments/paid-amount-cell";
+import {
+  CONFIDENTIAL_PAYER_DESCRIPTION,
+  formatPayerDisplay,
+  isConfidentialPayment,
+} from "@/ui/payments/payment-formatters";
 import { getStellarExpertTxUrlIfValid } from "@/lib/stellar/explorer";
 import { TransactionsFilters } from "@/ui/transactions/use-transaction-filters";
 import { TransactionsTableSkeleton } from "@/ui/transactions/transactions-table-skeleton";
@@ -181,12 +186,19 @@ export function TransactionsTable({
         header: "Payer",
         minSize: 140,
         cell: ({ row }: { row: Row<PaymentRow> }) =>
-          row.original.payer_address ? (
+          isConfidentialPayment(row.original) ? (
+            <span
+              className="text-xs text-neutral-500"
+              title={CONFIDENTIAL_PAYER_DESCRIPTION}
+            >
+              {formatPayerDisplay(row.original)}
+            </span>
+          ) : row.original.payer_address ? (
             <CopyText
               value={row.original.payer_address}
               className="truncate font-mono text-xs"
             >
-              {`${row.original.payer_address.slice(0, 8)}...${row.original.payer_address.slice(-4)}`}
+              {formatPayerDisplay(row.original)}
             </CopyText>
           ) : (
             "-"
@@ -344,7 +356,7 @@ function RowMenuButton({
             >
               Copy payment ID
             </MenuItem>
-            {row.original.payer_address ? (
+            {row.original.payer_address && !isConfidentialPayment(row.original) ? (
               <MenuItem
                 as={Command.Item}
                 icon={Copy}
