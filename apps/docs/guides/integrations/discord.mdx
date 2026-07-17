@@ -1,0 +1,191 @@
+---
+title: Discord integration
+description: Send Payoes payment notifications to a Discord channel with the Payoes bot.
+---
+
+## Overview
+
+Connect the **Payoes Discord bot** to your server and choose a channel for payment notifications. No webhook URL copy-paste — add the bot, pick a channel, and you are done.
+
+## Who configures what
+
+| Role | Responsibility |
+| ---- | -------------- |
+| **Payoes administrator** | Creates the Discord application, bot token, and environment variables (once per Payoes deployment) |
+| **Merchant / team member** | Adds the bot to their server and picks a notification channel in the Payoes dashboard |
+
+## Part 1 — Payoes administrator setup (one time)
+
+Do this in the [Discord Developer Portal](https://discord.com/developers/applications) and your Payoes `.env`.
+
+### Step 1 — Create a Discord application
+
+1. Open [Discord Developer Portal](https://discord.com/developers/applications).
+2. Click **New Application**.
+3. Name it **Payoes** (or your product name).
+4. Accept the terms and create the app.
+
+### Step 2 — Create the bot user
+
+1. Open your application → **Bot**.
+2. Click **Reset Token** and copy the token — this is `DISCORD_BOT_TOKEN`.
+3. Under **Privileged Gateway Intents**, you do **not** need Message Content or other intents for outbound notifications only.
+4. Save changes.
+
+### Step 3 — Copy the client ID
+
+1. Open **OAuth2 → General**.
+2. Copy **Client ID** — this is `DISCORD_CLIENT_ID`.
+3. Copy **Client Secret** — this is `DISCORD_CLIENT_SECRET` (optional for bot-invite flow, but keep it for future OAuth scopes).
+
+### Step 4 — Add the redirect URL
+
+1. Still under **OAuth2 → General**, add a redirect URL:
+
+```text
+https://your-payoes-domain.com/api/integrations/discord/callback
+```
+
+For local development:
+
+```text
+http://localhost:3000/api/integrations/discord/callback
+```
+
+2. Save changes.
+
+### Step 5 — Set Payoes environment variables
+
+Add to your Payoes `.env` (see `.env.example`):
+
+```env
+DISCORD_CLIENT_ID=your_application_client_id
+DISCORD_CLIENT_SECRET=your_application_client_secret
+DISCORD_BOT_TOKEN=your_bot_token
+DISCORD_REDIRECT_URI=https://your-payoes-domain.com/api/integrations/discord/callback
+```
+
+| Variable | Required | Description |
+| -------- | -------- | ----------- |
+| `DISCORD_CLIENT_ID` | Yes | Application client ID from Developer Portal |
+| `DISCORD_BOT_TOKEN` | Yes | Bot token used to post messages and list channels |
+| `DISCORD_CLIENT_SECRET` | Recommended | Application client secret |
+| `DISCORD_REDIRECT_URI` | Optional | Defaults to `{NEXT_PUBLIC_APP_URL}/api/integrations/discord/callback` |
+
+Restart the Payoes web app after updating `.env`.
+
+### Step 6 — Server requirements
+
+Payoes only needs **outbound HTTPS** to `discord.com`. No extra server, worker, or WebSocket gateway is required for notifications.
+
+---
+
+## Part 2 — Merchant setup (per organization)
+
+### Step 1 — Open Discord integration
+
+1. In Payoes, go to **Dashboard → Integrations → Discord**.
+
+### Step 2 — Add the bot to your server
+
+1. Click **Add to Discord**.
+2. Choose the Discord server where you want notifications.
+3. Confirm the permissions (View Channels, Send Messages, Embed Links).
+4. Click **Authorize**.
+
+You are redirected back to Payoes. The server name should appear on the integration page.
+
+### Step 3 — Choose a channel
+
+1. Open the **Notification channel** dropdown.
+2. Select a text channel (for example `#payments`).
+3. Under **Notification events**, choose which payment events to send.
+4. Customize message templates if needed.
+5. Click **Complete setup**.
+
+Payoes sends a test message to the channel before saving the connection.
+
+### Step 4 — Test and save
+
+- Use **Send test** under any message template to verify delivery.
+- Click **Save changes** after editing events, templates, or the channel.
+
+---
+
+## Message variables
+
+| Variable | Description |
+| -------- | ----------- |
+| `{{id}}` | Payment ID |
+| `{{status}}` | Payment status |
+| `{{amount}}` | Primary display amount (fiat if priced, otherwise token) |
+| `{{currency}}` | Pricing currency code (`USD`, `IDR`, etc.) |
+| `{{currency_label}}` | Full currency name (e.g. `US Dollar (USD)`) |
+| `{{currency_summary}}` | Formatted amount with currency label (e.g. `$10.00 (US Dollar (USD))`) |
+| `{{pricing_amount}}` | Formatted pricing amount in fiat |
+| `{{pricing_amount_raw}}` | Unformatted pricing amount |
+| `{{pricing_currency}}` | Same as `{{currency}}` |
+| `{{token}}` | Token paid (e.g. `USDC`, `XLM`) |
+| `{{token_amount}}` | Formatted token amount paid |
+| `{{token_amount_with_asset}}` | Token amount with asset code (e.g. `10 USDC`) |
+| `{{token_payment_line}}` | Token amount and code combined (e.g. `10 USDC`) |
+| `{{description}}` | Payment description |
+| `{{checkout_url}}` | Hosted checkout URL |
+| `{{tx_hash}}` | On-chain transaction hash |
+| `{{deposit_tx_hash}}` | Deposit transaction hash |
+| `{{settlement_tx_hash}}` | Settlement transaction hash |
+| `{{refund_reason}}` | Refund reason when applicable |
+| `{{environment}}` | `sandbox` or `production` |
+| `{{event}}` | Event name |
+
+---
+
+## Permissions
+
+### Discord server
+
+The person connecting needs permission to **add bots** to the server (typically **Manage Server** or **Administrator**).
+
+The Payoes bot requests:
+
+- View Channels
+- Send Messages
+- Embed Links
+
+### Payoes dashboard
+
+Any organization member who can access **Integrations** can connect Discord for that business.
+
+---
+
+## Troubleshooting
+
+| Problem | What to check |
+| ------- | ------------- |
+| **Add to Discord** does nothing / 503 error | `DISCORD_CLIENT_ID` and `DISCORD_BOT_TOKEN` are set on the Payoes server |
+| Redirect fails after authorize | `DISCORD_REDIRECT_URI` matches exactly what is registered in Discord Developer Portal |
+| Channel dropdown is empty | Bot was added to the server; channel is a text channel; bot can view the channel |
+| Complete setup fails | Bot still in server; channel not deleted; at least one event selected |
+| No live notifications | Integration status is **Connected**; event is enabled; correct Payoes environment |
+| Messages stop suddenly | Bot was removed from server or lost channel permissions — reconnect |
+
+---
+
+## FAQ
+
+### Do merchants need their own Discord bot?
+
+No. One Payoes bot application serves all organizations. Each merchant only authorizes that bot into their server.
+
+### Is a always-on bot process required?
+
+No. Payoes sends messages via Discord REST API when payment events occur. No Gateway WebSocket connection is needed for notifications-only.
+
+### Can merchants use a webhook instead?
+
+The current Payoes Discord integration uses the bot flow. Legacy webhook connections may still work until reconnected.
+
+### How do I revoke access?
+
+- **Merchant:** Disconnect in Payoes, or remove/kick the Payoes bot from the Discord server.
+- **Administrator:** Reset `DISCORD_BOT_TOKEN` in Developer Portal and update Payoes `.env` (invalidates the old token globally).

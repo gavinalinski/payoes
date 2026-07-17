@@ -1,0 +1,146 @@
+---
+title: Slack integration
+description: Send Payoes payment notifications to a Slack channel with the Payoes app.
+---
+
+## Overview
+
+Connect the **Payoes Slack app** to your workspace and choose a channel for payment notifications. No webhook URL copy-paste — install the app, pick a channel, and you are done.
+
+## Pricing
+
+| Item | Cost |
+| ---- | ---- |
+| **Payoes Slack notifications** | Included with Payoes — no extra fee from Payoes |
+| **Slack workspace** | Free on standard Slack plans for typical notification volume |
+| **Slack API usage** | No per-message charge from Slack for `chat.postMessage` in normal use |
+
+Payoes does not bill you separately for Slack or Discord notifications. You only need a Slack workspace where an admin can install apps. Enterprise Slack features are optional and unrelated to this integration.
+
+## Who configures what
+
+| Role | Responsibility |
+| ---- | -------------- |
+| **Payoes administrator** | Creates the Slack app and environment variables (once per Payoes deployment) |
+| **Merchant / team member** | Installs the app in their workspace and picks a notification channel in the Payoes dashboard |
+
+## Part 1 — Payoes administrator setup (one time)
+
+Do this in the [Slack API dashboard](https://api.slack.com/apps) and your Payoes `.env`.
+
+### Step 1 — Create a Slack app
+
+1. Open [Slack API → Your Apps](https://api.slack.com/apps).
+2. Click **Create New App** → **From scratch**.
+3. Name it **Payoes** (or your product name) and pick a development workspace.
+
+### Step 2 — Add bot token scopes
+
+1. Open **OAuth & Permissions**.
+2. Under **Bot Token Scopes**, add:
+   - `channels:read` — list public channels
+   - `channels:join` — join public channels before posting
+   - `groups:read` — list private channels the bot can access
+   - `chat:write` — post messages in channels the app is in
+   - `chat:write.public` — post to public channels without a manual invite
+3. Save changes.
+
+### Step 3 — Copy credentials
+
+1. Under **Basic Information**, copy **Client ID** → `SLACK_CLIENT_ID`.
+2. Copy **Client Secret** → `SLACK_CLIENT_SECRET`.
+
+### Step 4 — Add the redirect URL
+
+1. Still under **OAuth & Permissions**, add a redirect URL:
+
+```text
+https://your-payoes-domain.com/api/integrations/slack/callback
+```
+
+For local development:
+
+```text
+http://localhost:3000/api/integrations/slack/callback
+```
+
+2. Save changes.
+
+### Step 5 — Set Payoes environment variables
+
+Add to your Payoes `.env` (see `.env.example`):
+
+```env
+SLACK_CLIENT_ID=your_slack_client_id
+SLACK_CLIENT_SECRET=your_slack_client_secret
+SLACK_REDIRECT_URI=https://your-payoes-domain.com/api/integrations/slack/callback
+```
+
+| Variable | Required | Description |
+| -------- | -------- | ----------- |
+| `SLACK_CLIENT_ID` | Yes | App client ID from Slack API dashboard |
+| `SLACK_CLIENT_SECRET` | Yes | App client secret |
+| `SLACK_REDIRECT_URI` | Optional | Defaults to `{NEXT_PUBLIC_APP_URL}/api/integrations/slack/callback` |
+
+Restart the Payoes web app after updating `.env`.
+
+Unlike Discord, Slack issues a **workspace-specific bot token** during OAuth. Payoes stores that token per organization — you do not set a global `SLACK_BOT_TOKEN`.
+
+### Step 6 — Server requirements
+
+Payoes only needs **outbound HTTPS** to `slack.com`. No extra server, worker, or Socket Mode connection is required for outbound notifications.
+
+## Part 2 — Merchant setup in Payoes
+
+1. Open **Dashboard → Integrations → Slack**.
+2. Click **Add to Slack** and approve the app for your workspace.
+3. Choose the notification channel from the dropdown.
+4. Select payment events and customize message templates if needed.
+5. Click **Complete setup**.
+
+Payoes sends a real connection test message to the selected channel before saving.
+
+## Customize messages
+
+Each event can use its own template. Use **Save changes** after editing templates. Use **Send test** to deliver a real test notification with the current template text (without saving first).
+
+## Message variables {#message-variables}
+
+| Variable | Description |
+| -------- | ----------- |
+| `{{id}}` | Payment ID |
+| `{{status}}` | Payment status |
+| `{{amount}}` | Primary display amount (fiat if priced, otherwise token) |
+| `{{currency}}` | Pricing currency code (`USD`, `IDR`, etc.) |
+| `{{currency_label}}` | Full currency name (e.g. `US Dollar (USD)`) |
+| `{{currency_summary}}` | Formatted amount with currency label (e.g. `$10.00 (US Dollar (USD))`) |
+| `{{pricing_amount}}` | Formatted pricing amount in fiat |
+| `{{pricing_amount_raw}}` | Unformatted pricing amount |
+| `{{pricing_currency}}` | Same as `{{currency}}` |
+| `{{token}}` | Token paid (e.g. `USDC`, `XLM`) |
+| `{{token_amount}}` | Formatted token amount paid |
+| `{{token_amount_with_asset}}` | Token amount with asset code (e.g. `10 USDC`) |
+| `{{token_payment_line}}` | Token amount and code combined (e.g. `10 USDC`) |
+| `{{description}}` | Payment description |
+| `{{checkout_url}}` | Hosted checkout URL |
+| `{{tx_hash}}` | On-chain transaction hash |
+| `{{deposit_tx_hash}}` | Deposit transaction hash |
+| `{{settlement_tx_hash}}` | Settlement transaction hash |
+| `{{refund_reason}}` | Refund reason when applicable |
+| `{{environment}}` | `sandbox` or `production` |
+| `{{event}}` | Event name |
+
+## Troubleshooting
+
+| Problem | What to check |
+| ------- | ------------- |
+| **Add to Slack** fails | `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` are set; redirect URL matches Slack app settings |
+| Channel list is empty | Bot needs access to channels; invite the Payoes app to private channels you want to use |
+| Cannot post to private channel | Open the channel in Slack and run `/invite @Payoes`, then complete setup again |
+| `not_in_channel` on a public channel | Disconnect Slack in Payoes and use **Add to Slack** again so the app gets the latest scopes (`chat:write.public`, `channels:join`) |
+| No live notifications | Confirm the event is enabled and integration status is Connected |
+| OAuth error `redirect_uri_mismatch` | Redirect URL in Slack app must exactly match `SLACK_REDIRECT_URI` or the Payoes default callback URL |
+
+## Legacy incoming webhooks
+
+Older Payoes setups may still use a pasted `hooks.slack.com` webhook URL. Those continue to work until you reconnect with the Slack app flow. New connections should use **Add to Slack**.

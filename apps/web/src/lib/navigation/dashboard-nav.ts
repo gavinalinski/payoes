@@ -138,6 +138,8 @@ const pageTitles: Record<string, string> = {
   "/dashboard/integrations": "Integrations",
   "/dashboard/integrations/shopify": "Shopify",
   "/dashboard/integrations/woocommerce": "WooCommerce",
+  "/dashboard/integrations/discord": "Discord",
+  "/dashboard/integrations/slack": "Slack",
   "/dashboard/developers/api-keys": "API Keys",
   "/dashboard/developers/webhooks": "Webhooks",
   "/dashboard/developers/api-logs": "API Logs",

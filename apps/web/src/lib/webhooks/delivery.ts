@@ -63,6 +63,16 @@ export async function dispatchWebhookEvent(input: {
       })
     )
   );
+
+  void import("@/lib/integrations/notifications/dispatch").then(
+    ({ dispatchIntegrationNotifications }) =>
+      dispatchIntegrationNotifications({
+        organizationId: input.organizationId,
+        environment: input.environment,
+        event: input.event,
+        payload: input.payload,
+      }),
+  );
 }
 
 export async function enqueueWebhookDelivery(input: {
@@ -235,6 +245,15 @@ export function buildTestWebhookPayload() {
     amount: "0.0000001",
     pricing_currency: "USD",
     pricing_amount: "10.00",
+    quoted_paid_amount: "10.0000000",
+    settlement_asset: {
+      asset_code: "USDC",
+      issuer_address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    },
+    paid_asset: {
+      asset_code: "USDC",
+      issuer_address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    },
     status: "pending",
     description: "Payoes webhook test event",
     metadata: { payoes_test: "true" },

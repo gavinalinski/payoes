@@ -1,18 +1,18 @@
 ---
 title: Integrations
-description: Connect Shopify or WooCommerce to create Payoes payments from store orders.
+description: Connect commerce platforms and notification channels to Payoes.
 ---
 
-Payoes can connect to your e-commerce store and create hosted checkout payments when new orders are placed.
+Payoes integrations help you automate payment workflows from your store and keep your team informed when payments change state.
 
-## Supported platforms
+## Commerce platforms
 
 | Platform | Connection method | Trigger |
 |----------|-------------------|---------|
 | Shopify | OAuth app authorization | `orders/create` with pending payment |
 | WooCommerce | REST API keys | `order.created` with pending status |
 
-## How it works
+## How commerce integrations work
 
 1. Connect your store from the Payoes dashboard under **Integrations**
 2. Payoes registers a webhook on your store
@@ -20,7 +20,16 @@ Payoes can connect to your e-commerce store and create hosted checkout payments 
 4. The checkout URL is added to the order note (Shopify) or customer note (WooCommerce)
 5. Your customer pays through the hosted Payoes checkout page
 
-Verify completed payments with [webhooks](/guides/webhooks) or `GET /api/v1/payments/{id}`.
+## Notification channels
+
+Send real payment notifications to your team channels:
+
+| Channel | Connection method | Trigger |
+|---------|-------------------|---------|
+| Discord | Payoes bot (OAuth) | Selected Payoes payment events |
+| Slack | Incoming webhook URL | Selected Payoes payment events |
+
+Notification integrations use the same payment event payloads as merchant webhooks. You can customize the message template per event from each integration detail page.
 
 ## Guides
 
@@ -31,4 +40,12 @@ Verify completed payments with [webhooks](/guides/webhooks) or `GET /api/v1/paym
   <Card title="WooCommerce" icon="link" href="/guides/integrations/woocommerce">
     Connect WooCommerce with REST API keys.
   </Card>
+  <Card title="Discord" icon="link" href="/guides/integrations/discord">
+    Send payment alerts with the Payoes Discord bot.
+  </Card>
+  <Card title="Slack" icon="link" href="/guides/integrations/slack">
+    Send payment alerts to a Slack incoming webhook.
+  </Card>
 </CardGroup>
+
+Verify completed payments with [webhooks](/guides/webhooks) or `GET /api/v1/payments/{id}`.

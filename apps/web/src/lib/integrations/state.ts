@@ -3,8 +3,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 type IntegrationOAuthState = {
   organizationId: string;
   environment: "sandbox" | "production";
-  provider: "shopify";
-  shop: string;
+  provider: "shopify" | "discord" | "slack";
+  shop?: string;
   nonce: string;
 };
 

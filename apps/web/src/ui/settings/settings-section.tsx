@@ -3,7 +3,7 @@ import { cn } from "@dub/utils";
 import type { ReactNode } from "react";
 
 type SettingsSectionProps = {
-  title: string;
+  title: ReactNode;
   description: string;
   titleTooltip?: string;
   children: ReactNode;

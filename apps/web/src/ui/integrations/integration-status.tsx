@@ -1,4 +1,5 @@
 import type { OrganizationIntegration } from "@/lib/db/schema";
+import type { PublicOrganizationIntegration } from "@/lib/integrations/types";
 import { cn } from "@dub/utils";
 
 function getStatusLabel(status: OrganizationIntegration["status"] | null | undefined) {
@@ -32,7 +33,7 @@ function getStatusClassName(status: OrganizationIntegration["status"] | null | u
 export function IntegrationStatus({
   integration,
 }: {
-  integration: OrganizationIntegration | null | undefined;
+  integration: OrganizationIntegration | PublicOrganizationIntegration | null | undefined;
 }) {
   const status = integration?.status ?? null;
 

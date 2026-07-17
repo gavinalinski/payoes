@@ -14,6 +14,25 @@ function buildCatalogFallback(): IntegrationListItem[] {
   }));
 }
 
+function IntegrationSection({
+  title,
+  items,
+}: {
+  title: string;
+  items: IntegrationListItem[];
+}) {
+  return (
+    <div className="space-y-3">
+      <h2 className="text-sm font-semibold text-neutral-700">{title}</h2>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {items.map((item) => (
+          <IntegrationCard key={item.id} item={item} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function IntegrationsList({
   organizationId,
   refreshKey = 0,
@@ -43,16 +62,27 @@ export function IntegrationsList({
   );
 
   const items = integrations ?? (error ? catalogFallback : []);
+  const commerceItems = items.filter((item) => item.category === "commerce");
+  const notificationItems = items.filter(
+    (item) => item.category === "notifications",
+  );
+
+  if (isLoading) {
+    return (
+      <div className="space-y-8">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {catalogFallback.map((item) => (
+            <IntegrationPlaceholder key={item.id} />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {isLoading ? (
-        catalogFallback.map((item) => (
-          <IntegrationPlaceholder key={item.id} />
-        ))
-      ) : (
-        items.map((item) => <IntegrationCard key={item.id} item={item} />)
-      )}
+    <div className="space-y-8">
+      <IntegrationSection title="Commerce" items={commerceItems} />
+      <IntegrationSection title="Notifications" items={notificationItems} />
     </div>
   );
 }

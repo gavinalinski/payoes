@@ -211,6 +211,13 @@
       "when": 1784272800000,
       "tag": "0030_horizon_stream_cursors",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1784359200000,
+      "tag": "0031_integration_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -644,12 +644,17 @@ export async function processEscrowSettlement(payment: Payment) {
       const completed =
         settling.status === "completed"
           ? settling
-          : await updatePaymentStatus(settling, "completed", {
-              txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
-              confirmedAt: settling.confirmedAt ?? new Date(),
-              payerAddress,
-              paidAsset: receivedAsset,
-            });
+          : await updatePaymentStatus(
+              settling,
+              "completed",
+              {
+                txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
+                confirmedAt: settling.confirmedAt ?? new Date(),
+                payerAddress,
+                paidAsset: receivedAsset,
+              },
+              { suppressWebhook: true },
+            );
 
       const finalized = await patchPayment(completed, {
         settlementTxHash: settlement.result.hash,
@@ -700,12 +705,17 @@ export async function processEscrowSettlement(payment: Payment) {
     const completed =
       settling.status === "completed"
         ? settling
-        : await updatePaymentStatus(settling, "completed", {
-            txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
-            confirmedAt: settling.confirmedAt ?? new Date(),
-            payerAddress,
-            paidAsset: receivedAsset,
-          });
+        : await updatePaymentStatus(
+            settling,
+            "completed",
+            {
+              txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
+              confirmedAt: settling.confirmedAt ?? new Date(),
+              payerAddress,
+              paidAsset: receivedAsset,
+            },
+            { suppressWebhook: true },
+          );
 
     const finalized = await patchPayment(completed, {
       settlementTxHash: result.hash,

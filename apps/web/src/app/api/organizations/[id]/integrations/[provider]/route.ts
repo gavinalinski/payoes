@@ -5,6 +5,8 @@ import { getOrganizationForMember } from "@/lib/organizations/settlement-wallet"
 import {
   disconnectIntegration,
   getOrganizationIntegration,
+  sanitizeNotificationIntegration,
+  toPublicIntegration,
 } from "@/lib/integrations/service";
 import { getIntegrationCatalogItem } from "@/lib/integrations/catalog";
 import { deleteShopifyWebhook } from "@/lib/integrations/shopify/orders";
@@ -12,8 +14,12 @@ import {
   deleteWooCommerceWebhook,
   getWooCommerceCredentials,
 } from "@/lib/integrations/woocommerce/orders";
+import { handleNotificationSettingsUpdate } from "@/lib/integrations/notifications/routes";
+import { handleDiscordSettingsUpdate } from "@/lib/integrations/discord/routes";
+import { handleSlackSettingsUpdate } from "@/lib/integrations/slack/routes";
+import { isNotificationIntegrationProvider } from "@/lib/integrations/notifications/dispatch";
 
-const providerSchema = z.enum(["shopify", "woocommerce"]);
+const providerSchema = z.enum(["shopify", "woocommerce", "discord", "slack"]);
 
 export async function GET(
   _request: Request,
@@ -32,13 +38,42 @@ export async function GET(
   }
 
   const catalogItem = getIntegrationCatalogItem(provider);
-  const integration = await getOrganizationIntegration(
+  const fetchedIntegration = await getOrganizationIntegration(
     organization.id,
     organization.environment,
     provider,
   );
+  const integration =
+    fetchedIntegration &&
+    (provider === "discord" || provider === "slack")
+      ? await sanitizeNotificationIntegration(fetchedIntegration)
+      : fetchedIntegration;
 
-  return NextResponse.json({ catalogItem, integration });
+  return NextResponse.json({
+    catalogItem,
+    integration: integration ? toPublicIntegration(integration) : null,
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string; provider: string }> },
+) {
+  const { id, provider: providerParam } = await params;
+
+  if (providerParam === "discord") {
+    return handleDiscordSettingsUpdate(request, id);
+  }
+
+  if (providerParam === "slack") {
+    return handleSlackSettingsUpdate(request, id);
+  }
+
+  if (!isNotificationIntegrationProvider(providerParam)) {
+    return NextResponse.json({ error: "Unsupported provider" }, { status: 400 });
+  }
+
+  return handleNotificationSettingsUpdate(request, id, providerParam);
 }
 
 export async function DELETE(
@@ -91,5 +126,7 @@ export async function DELETE(
   }
 
   const updated = await disconnectIntegration(integration);
-  return NextResponse.json({ integration: updated });
+  return NextResponse.json({
+    integration: updated ? toPublicIntegration(updated) : null,
+  });
 }

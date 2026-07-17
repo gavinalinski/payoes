@@ -241,27 +241,30 @@ export function CheckoutClient({
   const showQrLoading = isLoadingQuote && (isRefreshingRate || !quote);
   const isFetchingQuote = hasPricing && (isLoadingQuote || isRefreshingRate);
 
+  const refreshCheckout = useCallback(async () => {
+    const response = await fetch(`/api/checkout/${paymentId}`);
+    const json = (await response.json()) as CheckoutData & { error?: string };
+
+    if (!response.ok) {
+      setError(json.error ?? "Payment not found");
+      return;
+    }
+
+    setData(json);
+    const firstAsset = json.payment.allowed_assets[0];
+    if (firstAsset) {
+      setSelectedPaidAssetKey(getInitialPaidAssetKey(json.payment.allowed_assets));
+    }
+  }, [paymentId]);
+
   useEffect(() => {
     async function load() {
-      const response = await fetch(`/api/checkout/${paymentId}`);
-      const json = (await response.json()) as CheckoutData & { error?: string };
-
-      if (!response.ok) {
-        setError(json.error ?? "Payment not found");
-        setIsLoading(false);
-        return;
-      }
-
-      setData(json);
-      const firstAsset = json.payment.allowed_assets[0];
-      if (firstAsset) {
-        setSelectedPaidAssetKey(getInitialPaidAssetKey(json.payment.allowed_assets));
-      }
+      await refreshCheckout();
       setIsLoading(false);
     }
 
     void load();
-  }, [paymentId]);
+  }, [paymentId, refreshCheckout]);
 
   useEffect(() => {
     const isPayCompleted = data?.payment.status === "completed";

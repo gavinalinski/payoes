@@ -116,6 +116,8 @@ export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
 export const integrationProviderEnum = pgEnum("integration_provider", [
   "shopify",
   "woocommerce",
+  "discord",
+  "slack",
 ]);
 
 export const integrationStatusEnum = pgEnum("integration_status", [
@@ -758,10 +760,10 @@ export const organizationIntegrations = pgTable(
     provider: integrationProviderEnum("provider").notNull(),
     status: integrationStatusEnum("status").notNull().default("pending"),
     storeIdentifier: text("store_identifier").notNull(),
-    credentials: jsonb("credentials").$type<Record<string, string>>(),
+    credentials: jsonb("credentials").$type<Record<string, unknown>>(),
     webhookSecret: text("webhook_secret"),
     externalWebhookId: text("external_webhook_id"),
-    settings: jsonb("settings").$type<Record<string, string>>().default({}),
+    settings: jsonb("settings").$type<Record<string, unknown>>().default({}),
     lastError: text("last_error"),
     connectedAt: timestamp("connected_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

@@ -444,7 +444,10 @@ export async function updatePaymentStatus(
     customerId?: string | null;
     payerAddress?: string | null;
     paidAsset?: AllowedAsset | null;
-  }
+  },
+  options?: {
+    suppressWebhook?: boolean;
+  },
 ) {
   const [updated] = await db
     .update(payments)
@@ -489,7 +492,7 @@ export async function updatePaymentStatus(
     settlement_failed: "payment.settlement_failed",
   } as const;
 
-  if (status in eventMap) {
+  if (status in eventMap && !options?.suppressWebhook) {
     await dispatchWebhookEvent({
       organizationId: payment.organizationId,
       environment: payment.environment,
