@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Client } from "persona";
-import { toast } from "sonner";
+import { getPublicEnv } from "@/lib/runtime/public-env";
 import { AlertBlock } from "@/components/shared/alert-block";
 import { KycStepPage } from "@/ui/kyc/kyc-step-page";
 import { Button } from "@dub/ui";
@@ -128,7 +128,7 @@ export function IdentityVerificationForm({
   ) {
     personaClientRef.current?.destroy();
 
-    const environmentId = process.env.NEXT_PUBLIC_PERSONA_ENVIRONMENT_ID;
+    const environmentId = getPublicEnv().personaEnvironmentId;
 
     if (!environmentId) {
       throw new Error("NEXT_PUBLIC_PERSONA_ENVIRONMENT_ID is not configured");

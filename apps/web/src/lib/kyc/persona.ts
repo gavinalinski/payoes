@@ -82,10 +82,14 @@ async function personaRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
+import { getPublicEnv } from "@/lib/runtime/public-env";
+
 export function getPersonaPublicConfig() {
+  const publicEnv = getPublicEnv();
+
   return {
-    environmentId: process.env.NEXT_PUBLIC_PERSONA_ENVIRONMENT_ID ?? null,
-    templateId: process.env.NEXT_PUBLIC_PERSONA_INQUIRY_TEMPLATE_ID ?? null,
+    environmentId: publicEnv.personaEnvironmentId,
+    templateId: publicEnv.personaInquiryTemplateId,
     isConfigured: Boolean(
       process.env.PERSONA_API_KEY && process.env.PERSONA_INQUIRY_TEMPLATE_ID
     ),

@@ -4,7 +4,7 @@ import type { AllowedAsset } from "@/lib/assets/types";
 import { resolvePaymentForHostedCheckout } from "@/lib/checkout-sessions/service";
 import {
   ensurePayablePayment,
-  previewPaymentQuote,
+  refreshPaymentQuote,
 } from "@/lib/payments/quote-service";
 import { getEscrowDepositTrustlineError, syncEscrowOperatorTrustlines } from "@/lib/stellar/escrow/operator-trustlines";
 
@@ -51,7 +51,7 @@ export async function GET(
       allowedAssets: payable.payment.allowedAssets ?? [],
     });
 
-    const quote = await previewPaymentQuote(payable.payment, paidAsset);
+    const { quote } = await refreshPaymentQuote(payable.payment, paidAsset);
     const depositTrustlineError = await getEscrowDepositTrustlineError({
       asset: paidAsset,
       environment: payable.payment.environment,

@@ -1,5 +1,9 @@
 name: payoes-prod
 
+# Production compose for VPS deploy via Docker Hub images.
+# Set DOCKER_IMAGE (e.g. username/payoes) and IMAGE_TAG in .env or shell.
+# Build happens in GitHub Actions — not on the VPS.
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -18,10 +22,8 @@ services:
       retries: 10
 
   web-migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: migrate
+    image: ${DOCKER_IMAGE:?Set DOCKER_IMAGE in .env}:migrate-${IMAGE_TAG:-main}
+    pull_policy: always
     container_name: payoes-prod-web-migrate
     restart: "no"
     depends_on:
@@ -34,13 +36,8 @@ services:
       DATABASE_USER: ${POSTGRES_USER:-payoes}
 
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
-      args:
-        NEXT_PUBLIC_DOCS_URL: ${NEXT_PUBLIC_DOCS_URL:-https://docs.payoes.com}
-        NEXT_PUBLIC_GITHUB_URL: ${NEXT_PUBLIC_GITHUB_URL:-https://github.com/yazidalg/payoes}
+    image: ${DOCKER_IMAGE:?Set DOCKER_IMAGE in .env}:web-${IMAGE_TAG:-main}
+    pull_policy: always
     container_name: payoes-prod-web
     restart: always
     ports:

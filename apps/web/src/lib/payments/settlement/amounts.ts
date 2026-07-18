@@ -36,6 +36,15 @@ export function resolveSettlementAmounts(payment: Payment) {
   return { gross, platformFee, merchantNet };
 }
 
+/** Amounts when cross-asset conversion fails and merchant is paid in the deposited asset. */
+export function resolvePaidAssetFallbackSettlementAmounts(receivedAmount: string) {
+  const gross = receivedAmount;
+  const platformFee = calculatePlatformFeeAmount(receivedAmount);
+  const merchantNet = calculateMerchantSettlementAmount(receivedAmount);
+
+  return { gross, platformFee, merchantNet };
+}
+
 export function settlementAmountToStroops(amount: string) {
   return BigInt(Math.round(Number(amount) * 10_000_000));
 }

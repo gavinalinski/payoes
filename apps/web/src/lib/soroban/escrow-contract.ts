@@ -247,11 +247,10 @@ export async function recordEscrowSettlementOnContract(input: {
   grossAmount: string;
   merchantAmount: string;
 }) {
-  const platformFeeAmount = amountToStroops(input.payment.platformFeeAmount);
   const grossAmount = amountToStroops(input.grossAmount);
   const merchantAmount = amountToStroops(input.merchantAmount);
 
-  if (grossAmount - merchantAmount !== platformFeeAmount) {
+  if (merchantAmount > grossAmount) {
     throw new Error("Escrow settlement amounts do not reconcile");
   }
 

@@ -1,7 +1,7 @@
-import { DEFAULT_GITHUB_REPO_URL } from "@/constants/app";
+import { getPublicEnv } from "@/lib/runtime/public-env";
 
 export function getGithubUrl() {
-  return process.env.NEXT_PUBLIC_GITHUB_URL?.trim() || DEFAULT_GITHUB_REPO_URL;
+  return getPublicEnv().githubUrl;
 }
 
 export function getGithubRepoPath(path = "") {

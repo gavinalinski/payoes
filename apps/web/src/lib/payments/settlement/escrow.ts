@@ -6,6 +6,7 @@ import { isPaymentInProgressStatus } from "@/lib/checkout/payment-state";
 import {
   calculateMerchantSettlementAmount,
 } from "@/constants/payments/defaults";
+import { resolvePaidAssetFallbackSettlementAmounts } from "@/lib/payments/settlement/amounts";
 import { db } from "@/lib/db";
 import { payments, type Payment } from "@/lib/db/schema";
 import {
@@ -20,8 +21,10 @@ import {
 } from "@/lib/payments/quote-service";
 import {
   isDepositTxAlreadyHandled,
+  isContractEscrowDeposit,
   isEscrowRefundTerminal,
   markDepositTxHandled,
+  withEscrowDepositChannel,
 } from "@/lib/payments/settlement/deposit-tracking";
 import {
   REFUND_REASONS,
@@ -56,6 +59,8 @@ import {
   settleSameAssetEscrowDepositOnContract,
 } from "@/lib/soroban/escrow-contract";
 import { getHorizonUrl } from "@/lib/stellar/network";
+import { resolveStellarAsset } from "@/lib/stellar/assets";
+import { ensureEscrowOperatorTrustlinesForPayment } from "@/lib/stellar/escrow/operator-trustlines";
 import {
   buildPaymentTransactionXdr,
   verifyEscrowDepositByMemo,
@@ -85,6 +90,56 @@ function requiresCrossAssetSettlement(payment: Payment) {
     payment.quotedSettlementAmount &&
       payment.paidAsset &&
       !assetsMatch(paidAsset(payment), settlementAsset(payment))
+  );
+}
+
+async function operatorHasSettlementAssetBalance(input: {
+  operatorPublicKey: string;
+  settlementAsset: AllowedAsset;
+  minimumAmount: string;
+  environment: Payment["environment"];
+}) {
+  const server = new Horizon.Server(getHorizonUrl(input.environment));
+  const account = await server.loadAccount(input.operatorPublicKey);
+  const stellarAsset = resolveStellarAsset(
+    {
+      assetCode: input.settlementAsset.asset_code,
+      issuerAddress: input.settlementAsset.issuer_address,
+    },
+    input.environment,
+  );
+
+  if (stellarAsset.isNative()) {
+    const native = account.balances.find(
+      (balance) => balance.asset_type === "native",
+    );
+    return Number(native?.balance ?? 0) >= Number(input.minimumAmount);
+  }
+
+  const credit = account.balances.find(
+    (balance) =>
+      balance.asset_type !== "native" &&
+      balance.asset_code === stellarAsset.code &&
+      balance.asset_issuer === stellarAsset.issuer,
+  );
+
+  return Number(credit?.balance ?? 0) >= Number(input.minimumAmount);
+}
+
+function refundUsesContractVault(
+  payment: Payment,
+  options?: { depositHeld?: boolean; forceDirect?: boolean },
+) {
+  if (options?.forceDirect) {
+    return false;
+  }
+
+  if (options?.depositHeld) {
+    return true;
+  }
+
+  return (
+    requiresCrossAssetSettlement(payment) && isContractEscrowDeposit(payment)
   );
 }
 
@@ -281,10 +336,7 @@ async function executeRefund(
   }
 
   try {
-    if (
-      options?.depositHeld ||
-      (!options?.forceDirect && requiresCrossAssetSettlement(refunding))
-    ) {
+    if (refundUsesContractVault(refunding, options)) {
       const result = await refundHeldEscrowDepositOnContract({
         payment: refunding,
         payerAddress,
@@ -365,6 +417,7 @@ async function recordManualEscrowDeposit(
     receivedAmount,
     paidAsset: paidAsset.asset_code,
     paidAssetIssuer: paidAsset.issuer_address,
+    metadata: withEscrowDepositChannel(payment.metadata, "classic"),
   });
 }
 
@@ -455,12 +508,93 @@ async function releaseEscrowDepositIfNeeded(payment: Payment) {
   }
 }
 
+type EscrowSettlementResult = {
+  result: { hash: string };
+  grossAmount: string;
+  merchantAmount: string;
+};
+
+async function settlePaidAssetEscrowPayment(input: {
+  settling: Payment;
+  escrow: ReturnType<typeof getEscrowConfig>;
+  receivedAsset: AllowedAsset;
+  receivedAmount: string;
+}): Promise<EscrowSettlementResult> {
+  const { settling, escrow, receivedAsset, receivedAmount } = input;
+  const amounts = resolvePaidAssetFallbackSettlementAmounts(receivedAmount);
+
+  await releaseEscrowDepositIfNeeded(settling);
+
+  const result = await submitEscrowPayment({
+    keypair: escrow.keypair,
+    destinationPublicKey: settling.receivingAddress,
+    amount: amounts.merchantNet,
+    asset: {
+      assetCode: receivedAsset.asset_code,
+      issuerAddress: receivedAsset.issuer_address,
+    },
+    environment: settling.environment,
+    memo: settling.memo,
+  });
+
+  return {
+    result,
+    grossAmount: amounts.gross,
+    merchantAmount: amounts.merchantNet,
+  };
+}
+
+async function finalizeSuccessfulEscrowSettlement(input: {
+  settling: Payment;
+  payerAddress: string;
+  receivedAsset: AllowedAsset;
+  settlement: EscrowSettlementResult;
+}) {
+  const { settling, payerAddress, receivedAsset, settlement } = input;
+
+  const completed =
+    settling.status === "completed"
+      ? settling
+      : await updatePaymentStatus(
+          settling,
+          "completed",
+          {
+            txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
+            confirmedAt: settling.confirmedAt ?? new Date(),
+            payerAddress,
+            paidAsset: receivedAsset,
+          },
+          { suppressWebhook: true },
+        );
+
+  const finalized = await patchPayment(completed, {
+    settlementTxHash: settlement.result.hash,
+    txHash: settlement.result.hash,
+  });
+
+  await syncEscrowContractSettlement(
+    finalized,
+    payerAddress,
+    settlement.grossAmount,
+    settlement.merchantAmount,
+  );
+
+  await dispatchWebhookEvent({
+    organizationId: finalized.organizationId,
+    environment: finalized.environment,
+    event: "payment.completed",
+    payload: serializePayment(finalized),
+  });
+
+  return finalized;
+}
+
 async function settleCrossAssetEscrowPayment(input: {
   settling: Payment;
   escrow: ReturnType<typeof getEscrowConfig>;
   receivedAsset: AllowedAsset;
   receivedAmount: string;
-}) {
+}): Promise<EscrowSettlementResult> {
   const { settling, escrow, receivedAsset, receivedAmount } = input;
 
   await releaseEscrowDepositIfNeeded(settling);
@@ -497,6 +631,20 @@ async function settleCrossAssetEscrowPayment(input: {
     };
   } catch (pathError) {
     if (!isLiquiditySettlementError(pathError)) {
+      throw pathError;
+    }
+
+    const canDirectSettle = await operatorHasSettlementAssetBalance({
+      operatorPublicKey: escrow.publicKey,
+      settlementAsset: {
+        asset_code: settling.settlementAsset,
+        issuer_address: settling.settlementAssetIssuer,
+      },
+      minimumAmount: merchantSettlementAmount,
+      environment: settling.environment,
+    });
+
+    if (!canDirectSettle) {
       throw pathError;
     }
 
@@ -634,48 +782,36 @@ export async function processEscrowSettlement(payment: Payment) {
 
   try {
     if (requiresCrossAssetSettlement(settling)) {
-      const settlement = await settleCrossAssetEscrowPayment({
+      await ensureEscrowOperatorTrustlinesForPayment(settling);
+
+      let settlement: EscrowSettlementResult;
+
+      try {
+        settlement = await settleCrossAssetEscrowPayment({
+          settling,
+          escrow,
+          receivedAsset,
+          receivedAmount,
+        });
+      } catch (crossError) {
+        console.warn(
+          "Cross-asset escrow settlement failed; falling back to paid asset:",
+          crossError,
+        );
+        settlement = await settlePaidAssetEscrowPayment({
+          settling,
+          escrow,
+          receivedAsset,
+          receivedAmount,
+        });
+      }
+
+      return finalizeSuccessfulEscrowSettlement({
         settling,
-        escrow,
-        receivedAsset,
-        receivedAmount,
-      });
-
-      const completed =
-        settling.status === "completed"
-          ? settling
-          : await updatePaymentStatus(
-              settling,
-              "completed",
-              {
-                txHash: settling.depositTxHash ?? settling.txHash ?? undefined,
-                confirmedAt: settling.confirmedAt ?? new Date(),
-                payerAddress,
-                paidAsset: receivedAsset,
-              },
-              { suppressWebhook: true },
-            );
-
-      const finalized = await patchPayment(completed, {
-        settlementTxHash: settlement.result.hash,
-        txHash: settlement.result.hash,
-      });
-
-      await syncEscrowContractSettlement(
-        finalized,
         payerAddress,
-        settlement.grossAmount,
-        settlement.merchantAmount
-      );
-
-      await dispatchWebhookEvent({
-        organizationId: finalized.organizationId,
-        environment: finalized.environment,
-        event: "payment.completed",
-        payload: serializePayment(finalized),
+        receivedAsset,
+        settlement,
       });
-
-      return finalized;
     }
 
     const result = await settleSameAssetEscrowDepositOnContract({
@@ -768,7 +904,9 @@ export async function processEscrowSettlement(payment: Payment) {
       reason,
       receivedAmount,
       payerAddress,
-      { depositHeld: true },
+      isContractEscrowDeposit(settling)
+        ? { depositHeld: true }
+        : { forceDirect: true },
     );
   }
 }
@@ -1100,9 +1238,26 @@ async function relayManualEscrowDeposit(payment: Payment, txHash: string) {
       activePayment.pricingAmount &&
       needsPaymentQuoteRefresh(activePayment, allowed)
     ) {
-      activePayment = (
-        await refreshPaymentQuote(activePayment, allowed)
-      ).payment;
+      const matchesLockedQuote =
+        Boolean(activePayment.quotedPaidAmount) &&
+        !isUnderpay(activePayment, inbound.receivedAmount);
+
+      if (matchesLockedQuote) {
+        if (!selectedPaidAsset || !depositMatchesSelection) {
+          activePayment = await setPaymentPaidAsset(activePayment, allowed);
+          try {
+            await registerEscrowPaymentOnContract(activePayment);
+          } catch (error) {
+            if (!isSorobanPaymentAlreadyFinalizedError(error)) {
+              throw error;
+            }
+          }
+        }
+      } else {
+        activePayment = (
+          await refreshPaymentQuote(activePayment, allowed)
+        ).payment;
+      }
     } else if (!selectedPaidAsset || !depositMatchesSelection) {
       activePayment = await setPaymentPaidAsset(activePayment, allowed);
       try {

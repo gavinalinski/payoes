@@ -1,7 +1,7 @@
-import { DEFAULT_DOCS_URL } from "@/constants/app";
+import { getPublicEnv } from "@/lib/runtime/public-env";
 
 export function getDocsUrl() {
-  return process.env.NEXT_PUBLIC_DOCS_URL?.trim() || DEFAULT_DOCS_URL;
+  return getPublicEnv().docsUrl;
 }
 
 export function getDocsQuickstartUrl() {

@@ -205,6 +205,7 @@ export function CheckoutClient({
     selectedPaidAsset,
     hasPricing,
     disabled: skipQuotes,
+    lockedQuotedPaidAmount: data?.payment.quoted_paid_amount ?? null,
   });
 
   useEffect(() => {
@@ -280,6 +281,21 @@ export function CheckoutClient({
 
     return json;
   }, [paymentId]);
+
+  const lastSyncedQuoteAmountRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!quote?.paid_amount || skipQuotes) {
+      return;
+    }
+
+    if (quote.paid_amount === lastSyncedQuoteAmountRef.current) {
+      return;
+    }
+
+    lastSyncedQuoteAmountRef.current = quote.paid_amount;
+    void reloadCheckoutData();
+  }, [quote?.paid_amount, reloadCheckoutData, skipQuotes]);
 
   const confirmPayment = useCallback(
     async (txHash: string) => {
@@ -493,8 +509,8 @@ export function CheckoutClient({
   }, [data?.payment.status, pendingTxHash, recheckCheckoutPayment]);
 
   const displayAmount = hasPricing
-    ? (quote?.paid_amount ??
-      data?.payment.quoted_paid_amount ??
+    ? (data?.payment.quoted_paid_amount ??
+      quote?.paid_amount ??
       data?.payment.amount ??
       "0")
     : (data?.payment.amount ?? "0");

@@ -28,12 +28,7 @@ COPY apps/email ./apps/email
 COPY packages ./packages
 COPY --from=deps /app/node_modules ./node_modules
 
-ARG NEXT_PUBLIC_DOCS_URL=http://localhost:3001
-ARG NEXT_PUBLIC_GITHUB_URL=https://github.com/yazidalg/payoes
-
-ENV NEXT_TELEMETRY_DISABLED=1 \
-    NEXT_PUBLIC_DOCS_URL=$NEXT_PUBLIC_DOCS_URL \
-    NEXT_PUBLIC_GITHUB_URL=$NEXT_PUBLIC_GITHUB_URL
+ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN --mount=type=cache,target=/app/apps/web/.next/cache \
     npm run build

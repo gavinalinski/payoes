@@ -1,19 +1,15 @@
-export const DEFAULT_APP_URL = "http://localhost:3000";
-
-export const DEFAULT_DOCS_URL = "http://localhost:3001";
-
-export const DEFAULT_GITHUB_REPO_URL = "https://github.com/yazidalg/payoes";
+export {
+  DEFAULT_APP_URL,
+  DEFAULT_DOCS_URL,
+  DEFAULT_GITHUB_REPO_URL,
+} from "./defaults";
 
 export const DEFAULT_SMTP_PORT = 587;
 
 export const MOBILE_BREAKPOINT_PX = 768;
 
+import { getPublicEnv } from "@/lib/runtime/public-env";
+
 export function getAppUrl(): string {
-  const url = process.env.NEXT_PUBLIC_APP_URL?.trim();
-
-  if (url) {
-    return url.replace(/\/$/, "");
-  }
-
-  return DEFAULT_APP_URL;
+  return getPublicEnv().appUrl.replace(/\/$/, "");
 }

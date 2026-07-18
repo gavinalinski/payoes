@@ -60,6 +60,8 @@ type UseCheckoutQuotesOptions = {
   selectedPaidAsset: AllowedAsset | null;
   hasPricing: boolean;
   disabled?: boolean;
+  /** Server-locked quote amount; stale client cache is ignored when it differs. */
+  lockedQuotedPaidAmount?: string | null;
 };
 
 export function useCheckoutQuotes({
@@ -68,6 +70,7 @@ export function useCheckoutQuotes({
   selectedPaidAsset,
   hasPricing,
   disabled = false,
+  lockedQuotedPaidAmount = null,
 }: UseCheckoutQuotesOptions) {
   const [quotesByAssetKey, setQuotesByAssetKey] = useState<
     Record<string, PaymentQuote>
@@ -80,8 +83,32 @@ export function useCheckoutQuotes({
   );
   const quotesRef = useRef(quotesByAssetKey);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const lockedQuotedPaidAmountRef = useRef(lockedQuotedPaidAmount);
 
   quotesRef.current = quotesByAssetKey;
+  lockedQuotedPaidAmountRef.current = lockedQuotedPaidAmount;
+
+  const readValidCachedQuote = useCallback(
+    (asset: AllowedAsset) => {
+      const cached = readQuoteFromStorage(paymentId, asset);
+      if (!cached) {
+        return null;
+      }
+
+      const locked = lockedQuotedPaidAmountRef.current;
+      if (locked && cached.paid_amount !== locked) {
+        try {
+          localStorage.removeItem(getQuoteStorageKey(paymentId, asset));
+        } catch {
+          // ignore
+        }
+        return null;
+      }
+
+      return cached;
+    },
+    [paymentId],
+  );
 
   const markLoading = useCallback((key: string, loading: boolean) => {
     setLoadingAssetKeys((current) => {
@@ -135,7 +162,7 @@ export function useCheckoutQuotes({
           return;
         }
 
-        const cachedStorage = readQuoteFromStorage(paymentId, asset);
+        const cachedStorage = readValidCachedQuote(asset);
         if (cachedStorage) {
           setQuotesByAssetKey((current) => ({ ...current, [key]: cachedStorage }));
           setQuoteErrorsByAssetKey((current) => {
@@ -190,7 +217,7 @@ export function useCheckoutQuotes({
         markLoading(key, false);
       }
     },
-    [disabled, fetchQuoteForAsset, hasPricing, markLoading, paymentId],
+    [disabled, fetchQuoteForAsset, hasPricing, markLoading, paymentId, readValidCachedQuote],
   );
 
   const prefetchAllQuotes = useCallback(async () => {
@@ -205,7 +232,7 @@ export function useCheckoutQuotes({
 
     for (const asset of allowedAssets) {
       const key = assetKey(asset);
-      const cached = readQuoteFromStorage(paymentId, asset);
+      const cached = readValidCachedQuote(asset);
       if (cached) {
         seeded[key] = cached;
       }
@@ -228,7 +255,7 @@ export function useCheckoutQuotes({
     await Promise.all(
       assetsToFetch.map((asset) => refreshQuoteForAsset(asset)),
     );
-  }, [allowedAssets, disabled, hasPricing, paymentId, refreshQuoteForAsset]);
+  }, [allowedAssets, disabled, hasPricing, readValidCachedQuote, refreshQuoteForAsset]);
 
   const loadQuote = useCallback(async () => {
     if (!hasPricing || allowedAssets.length === 0 || disabled) {

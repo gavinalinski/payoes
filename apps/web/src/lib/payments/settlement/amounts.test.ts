@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   resolveMerchantSettlementAmount,
+  resolvePaidAssetFallbackSettlementAmounts,
   resolvePlatformFeeAmount,
   resolveSettlementAmounts,
 } from "@/lib/payments/settlement/amounts";
@@ -47,4 +48,12 @@ test("resolveSettlementAmounts derives fee amounts when missing", () => {
 
   assert.equal(resolvePlatformFeeAmount(payment), "0.1000000");
   assert.equal(resolveMerchantSettlementAmount(payment), "9.9000000");
+});
+
+test("resolvePaidAssetFallbackSettlementAmounts applies platform fee to received amount", () => {
+  const amounts = resolvePaidAssetFallbackSettlementAmounts("11.0311354");
+
+  assert.equal(amounts.gross, "11.0311354");
+  assert.equal(amounts.platformFee, "0.1103113");
+  assert.equal(amounts.merchantNet, "10.9208241");
 });

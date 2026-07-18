@@ -430,6 +430,10 @@ export async function recordEscrowContractDepositReceived(input: {
       paidAsset: input.paidAsset.asset_code,
       paidAssetIssuer: input.paidAsset.issuer_address,
       confirmedAt: new Date(),
+      metadata: {
+        ...(input.payment.metadata ?? {}),
+        escrow_deposit_channel: "contract",
+      },
       updatedAt: new Date(),
     })
     .where(eq(payments.id, input.payment.id))
