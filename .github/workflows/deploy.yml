@@ -104,27 +104,19 @@ jobs:
             echo "value=sha-${{ env.HEAD_SHA }}" >> "$GITHUB_OUTPUT"
           fi
 
-      # Single connection, no strip_components: both have caused drone-scp
-      # to hang mid-transfer on the second session.
-      - name: Copy deploy files to VPS
-        uses: appleboy/scp-action@v1
-        timeout-minutes: 5
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          timeout: 60s
-          command_timeout: 3m
-          debug: true
-          source: docker-compose.prod.yml,scripts/deploy/vps-deploy.sh
-          target: ${{ env.DEPLOY_DIR }}
+      - name: Package deploy files
+        id: bundle
+        run: |
+          echo "compose_b64=$(base64 -w 0 docker-compose.prod.yml)" >> "$GITHUB_OUTPUT"
+          echo "script_b64=$(base64 -w 0 scripts/deploy/vps-deploy.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy on VPS
         uses: appleboy/ssh-action@v1
         timeout-minutes: 20
         env:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
+          COMPOSE_B64: ${{ steps.bundle.outputs.compose_b64 }}
+          SCRIPT_B64: ${{ steps.bundle.outputs.script_b64 }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -132,8 +124,12 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           timeout: 60s
           command_timeout: 15m
-          envs: IMAGE_TAG
+          envs: IMAGE_TAG,COMPOSE_B64,SCRIPT_B64
           script: |
+            set -euo pipefail
             cd ${{ env.DEPLOY_DIR }}
-            install -m 0755 scripts/deploy/vps-deploy.sh ./vps-deploy.sh
+            echo "$COMPOSE_B64" | base64 -d > docker-compose.prod.yml
+            echo "$SCRIPT_B64" | base64 -d > vps-deploy.sh
+            chmod +x vps-deploy.sh
+            export IMAGE_TAG
             ./vps-deploy.sh deploy
