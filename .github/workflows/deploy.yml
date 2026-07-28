@@ -123,23 +123,27 @@ jobs:
           PORT="${VPS_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          SSH_OPTS=(
-            -i ~/.ssh/deploy_key
-            -p "$PORT"
+          SSH_BASE=(ssh -i ~/.ssh/deploy_key -p "$PORT"
             -o BatchMode=yes
-            -o ConnectTimeout=30
+            -o ConnectTimeout=60
             -o ServerAliveInterval=15
             -o ServerAliveCountMax=4
-            -o StrictHostKeyChecking=yes
-          )
+            -o StrictHostKeyChecking=yes)
+          RSYNC_SSH="${SSH_BASE[*]}"
 
-          echo "==> Upload and deploy (single SSH session)"
-          tar czf - docker-compose.prod.yml scripts/deploy/vps-deploy.sh | \
-            ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" \
-              "set -euxo pipefail
-               cd '${DEPLOY_DIR}'
-               tar xzf -
-               install -m 0755 scripts/deploy/vps-deploy.sh ./vps-deploy.sh
-               rm -rf scripts
-               export IMAGE_TAG='${IMAGE_TAG}'
-               ./vps-deploy.sh deploy"
+          echo "==> Sync deploy files with rsync"
+          rsync -avz --timeout=120 -e "$RSYNC_SSH" \
+            docker-compose.prod.yml \
+            "${VPS_USER}@${VPS_HOST}:${DEPLOY_DIR}/docker-compose.prod.yml"
+
+          rsync -avz --timeout=120 -e "$RSYNC_SSH" \
+            scripts/deploy/vps-deploy.sh \
+            "${VPS_USER}@${VPS_HOST}:${DEPLOY_DIR}/vps-deploy.sh"
+
+          echo "==> Run deploy (IMAGE_TAG=${IMAGE_TAG})"
+          "${SSH_BASE[@]}" "${VPS_USER}@${VPS_HOST}" \
+            "set -euxo pipefail
+             cd '${DEPLOY_DIR}'
+             chmod +x vps-deploy.sh
+             export IMAGE_TAG='${IMAGE_TAG}'
+             ./vps-deploy.sh deploy"
