@@ -106,27 +106,34 @@ jobs:
 
       - name: Copy compose file to VPS
         uses: appleboy/scp-action@v1
+        timeout-minutes: 5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 3m
           source: docker-compose.prod.yml
           target: ${{ env.DEPLOY_DIR }}
 
       - name: Copy deploy script to VPS
         uses: appleboy/scp-action@v1
+        timeout-minutes: 5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 3m
           source: scripts/deploy/vps-deploy.sh
           target: ${{ env.DEPLOY_DIR }}
           strip_components: 2
 
       - name: Deploy on VPS
         uses: appleboy/ssh-action@v1
+        timeout-minutes: 20
         env:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
         with:
@@ -134,6 +141,8 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 15m
           envs: IMAGE_TAG
           script: |
             chmod +x ${{ env.DEPLOY_DIR }}/vps-deploy.sh
