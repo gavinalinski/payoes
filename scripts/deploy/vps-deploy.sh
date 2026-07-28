@@ -65,6 +65,7 @@ maybe_docker_login() {
 
 wait_for_health() {
   resolve_health_url
+  echo "==> Waiting for health: ${HEALTH_URL}"
 
   local attempt
   for attempt in $(seq 1 30); do
@@ -72,6 +73,7 @@ wait_for_health() {
       echo "Health check passed: ${HEALTH_URL}"
       return 0
     fi
+    echo "Health check attempt ${attempt}/30..."
     sleep 2
   done
 
@@ -85,11 +87,13 @@ cmd_deploy() {
     die "Set IMAGE_TAG (e.g. sha-<commit> or main)"
   fi
 
-  echo "Deploying IMAGE_TAG=${IMAGE_TAG}"
+  echo "==> Deploying IMAGE_TAG=${IMAGE_TAG}"
   cd "${DEPLOY_DIR}"
 
   maybe_docker_login
+  echo "==> Pulling images"
   docker compose -f "${COMPOSE_FILE}" pull
+  echo "==> Starting containers"
   docker compose -f "${COMPOSE_FILE}" up -d
   wait_for_health
 
