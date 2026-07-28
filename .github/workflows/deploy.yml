@@ -104,7 +104,9 @@ jobs:
             echo "value=sha-${{ env.HEAD_SHA }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Copy compose file to VPS
+      # Single connection, no strip_components: both have caused drone-scp
+      # to hang mid-transfer on the second session.
+      - name: Copy deploy files to VPS
         uses: appleboy/scp-action@v1
         timeout-minutes: 5
         with:
@@ -114,22 +116,9 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           timeout: 60s
           command_timeout: 3m
-          source: docker-compose.prod.yml
+          debug: true
+          source: docker-compose.prod.yml,scripts/deploy/vps-deploy.sh
           target: ${{ env.DEPLOY_DIR }}
-
-      - name: Copy deploy script to VPS
-        uses: appleboy/scp-action@v1
-        timeout-minutes: 5
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          timeout: 60s
-          command_timeout: 3m
-          source: scripts/deploy/vps-deploy.sh
-          target: ${{ env.DEPLOY_DIR }}
-          strip_components: 2
 
       - name: Deploy on VPS
         uses: appleboy/ssh-action@v1
@@ -145,6 +134,6 @@ jobs:
           command_timeout: 15m
           envs: IMAGE_TAG
           script: |
-            chmod +x ${{ env.DEPLOY_DIR }}/vps-deploy.sh
             cd ${{ env.DEPLOY_DIR }}
+            install -m 0755 scripts/deploy/vps-deploy.sh ./vps-deploy.sh
             ./vps-deploy.sh deploy
