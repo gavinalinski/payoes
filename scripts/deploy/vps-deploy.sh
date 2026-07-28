@@ -3,8 +3,21 @@ set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/payoes}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 LAST_GOOD_TAG_FILE="${LAST_GOOD_TAG_FILE:-${DEPLOY_DIR}/.last-good-tag}"
+
+# Health check hits the host-mapped port, which follows NEXTJS_PORT in .env.
+resolve_health_url() {
+  if [[ -n "${HEALTH_URL:-}" ]]; then
+    return
+  fi
+
+  local port=""
+  if [[ -f "${DEPLOY_DIR}/.env" ]]; then
+    port="$(grep -E '^NEXTJS_PORT=' "${DEPLOY_DIR}/.env" | tail -n 1 | cut -d= -f2 | tr -d '[:space:]' || true)"
+  fi
+
+  HEALTH_URL="http://127.0.0.1:${port:-3000}/api/health"
+}
 
 die() {
   echo "$1" >&2
@@ -51,6 +64,8 @@ maybe_docker_login() {
 }
 
 wait_for_health() {
+  resolve_health_url
+
   local attempt
   for attempt in $(seq 1 30); do
     if curl -fsS "${HEALTH_URL}" >/dev/null 2>&1; then
