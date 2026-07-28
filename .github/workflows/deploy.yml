@@ -11,6 +11,11 @@ on:
         description: "IMAGE_TAG override (default: sha of current commit)"
         required: false
         type: string
+      debug_only:
+        description: "SSH diagnostics only — skip rsync and deploy"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: production-deploy
@@ -104,15 +109,13 @@ jobs:
             echo "value=sha-${{ env.HEAD_SHA }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Deploy on VPS
-        timeout-minutes: 20
+      - name: Prepare SSH key
+        id: ssh
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
-          IMAGE_TAG: ${{ steps.tag.outputs.value }}
-          DEPLOY_DIR: ${{ env.DEPLOY_DIR }}
         run: |
           set -euo pipefail
 
@@ -121,9 +124,113 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
 
           PORT="${VPS_PORT:-22}"
+          echo "port=${PORT}" >> "$GITHUB_OUTPUT"
+          echo "host=${VPS_HOST}" >> "$GITHUB_OUTPUT"
+          echo "user=${VPS_USER}" >> "$GITHUB_OUTPUT"
+
           ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          SSH_BASE=(ssh -i ~/.ssh/deploy_key -p "$PORT"
+      - name: Debug - validate secrets and key
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -euo pipefail
+
+          echo "==> Secret presence (values are not printed)"
+          missing=0
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "MISSING: ${name}"
+              missing=1
+            else
+              echo "OK: ${name} is set"
+            fi
+          done
+
+          PORT="${VPS_PORT:-22}"
+          if [[ -z "${VPS_PORT:-}" ]]; then
+            echo "WARN: VPS_PORT is empty — using default port 22"
+            echo "      Your VPS may use a custom port (e.g. 2222). Set VPS_PORT in GitHub Secrets."
+          else
+            echo "OK: VPS_PORT=${PORT}"
+          fi
+
+          if [[ "${missing}" -eq 1 ]]; then
+            exit 1
+          fi
+
+          echo "==> SSH private key format"
+          if grep -q "BEGIN OPENSSH PRIVATE KEY" ~/.ssh/deploy_key || grep -q "BEGIN RSA PRIVATE KEY" ~/.ssh/deploy_key || grep -q "BEGIN EC PRIVATE KEY" ~/.ssh/deploy_key; then
+            echo "OK: private key header found"
+          else
+            echo "FAIL: VPS_SSH_KEY does not look like a private key (missing BEGIN ... PRIVATE KEY)"
+            exit 1
+          fi
+
+          if ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null 2>&1; then
+            echo "OK: ssh-keygen can read the private key"
+            echo "Public key fingerprint:"
+            ssh-keygen -lf ~/.ssh/deploy_key
+          else
+            echo "FAIL: private key is invalid or passphrase-protected (CI cannot use passphrase keys)"
+            exit 1
+          fi
+
+      - name: Debug - TCP connectivity
+        env:
+          VPS_HOST: ${{ steps.ssh.outputs.host }}
+          VPS_PORT: ${{ steps.ssh.outputs.port }}
+        run: |
+          set -euo pipefail
+          echo "==> TCP check ${VPS_HOST}:${VPS_PORT} (10s timeout)"
+          if timeout 10 bash -c "echo >/dev/tcp/${VPS_HOST}/${VPS_PORT}" 2>/dev/null; then
+            echo "OK: TCP port is reachable"
+          else
+            echo "FAIL: cannot reach ${VPS_HOST}:${VPS_PORT}"
+            echo "      Common causes: wrong VPS_PORT (try 2222), firewall, or host down"
+            exit 1
+          fi
+
+      - name: Debug - SSH authentication
+        env:
+          VPS_HOST: ${{ steps.ssh.outputs.host }}
+          VPS_USER: ${{ steps.ssh.outputs.user }}
+          VPS_PORT: ${{ steps.ssh.outputs.port }}
+        run: |
+          set -euo pipefail
+          echo "==> SSH auth test (verbose log below)"
+          set +e
+          ssh -vvv -i ~/.ssh/deploy_key -p "$VPS_PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=30 \
+            -o StrictHostKeyChecking=yes \
+            "${VPS_USER}@${VPS_HOST}" "echo SSH_AUTH_OK" 2>&1 | tee ssh-auth-debug.log
+          status="${PIPESTATUS[0]}"
+          set -e
+
+          if [[ "${status}" -eq 0 ]]; then
+            echo "OK: SSH authentication succeeded"
+          else
+            echo "FAIL: SSH authentication failed (exit ${status})"
+            echo "      Check: public key in VPS ~/.ssh/authorized_keys for user ${VPS_USER}"
+            exit 1
+          fi
+
+      - name: Sync deploy files to VPS
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.debug_only != true }}
+        timeout-minutes: 10
+        env:
+          VPS_HOST: ${{ steps.ssh.outputs.host }}
+          VPS_USER: ${{ steps.ssh.outputs.user }}
+          VPS_PORT: ${{ steps.ssh.outputs.port }}
+          DEPLOY_DIR: ${{ env.DEPLOY_DIR }}
+        run: |
+          set -euo pipefail
+
+          SSH_BASE=(ssh -i ~/.ssh/deploy_key -p "$VPS_PORT"
             -o BatchMode=yes
             -o ConnectTimeout=60
             -o ServerAliveInterval=15
@@ -131,14 +238,34 @@ jobs:
             -o StrictHostKeyChecking=yes)
           RSYNC_SSH="${SSH_BASE[*]}"
 
-          echo "==> Sync deploy files with rsync"
+          echo "==> rsync docker-compose.prod.yml"
           rsync -avz --timeout=120 -e "$RSYNC_SSH" \
             docker-compose.prod.yml \
             "${VPS_USER}@${VPS_HOST}:${DEPLOY_DIR}/docker-compose.prod.yml"
 
+          echo "==> rsync vps-deploy.sh"
           rsync -avz --timeout=120 -e "$RSYNC_SSH" \
             scripts/deploy/vps-deploy.sh \
             "${VPS_USER}@${VPS_HOST}:${DEPLOY_DIR}/vps-deploy.sh"
+
+      - name: Run deploy on VPS
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.debug_only != true }}
+        timeout-minutes: 20
+        env:
+          VPS_HOST: ${{ steps.ssh.outputs.host }}
+          VPS_USER: ${{ steps.ssh.outputs.user }}
+          VPS_PORT: ${{ steps.ssh.outputs.port }}
+          IMAGE_TAG: ${{ steps.tag.outputs.value }}
+          DEPLOY_DIR: ${{ env.DEPLOY_DIR }}
+        run: |
+          set -euo pipefail
+
+          SSH_BASE=(ssh -i ~/.ssh/deploy_key -p "$VPS_PORT"
+            -o BatchMode=yes
+            -o ConnectTimeout=60
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=4
+            -o StrictHostKeyChecking=yes)
 
           echo "==> Run deploy (IMAGE_TAG=${IMAGE_TAG})"
           "${SSH_BASE[@]}" "${VPS_USER}@${VPS_HOST}" \
