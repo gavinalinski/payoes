@@ -120,7 +120,7 @@ jobs:
 
       - name: Copy deploy files to VPS
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.debug_only != true }}
-        uses: appleboy/scp-action@v1.0.3
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
