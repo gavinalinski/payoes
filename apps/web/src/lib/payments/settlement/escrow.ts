@@ -118,7 +118,8 @@ async function operatorHasSettlementAssetBalance(input: {
 
   const credit = account.balances.find(
     (balance) =>
-      balance.asset_type !== "native" &&
+      (balance.asset_type === "credit_alphanum4" ||
+        balance.asset_type === "credit_alphanum12") &&
       balance.asset_code === stellarAsset.code &&
       balance.asset_issuer === stellarAsset.issuer,
   );

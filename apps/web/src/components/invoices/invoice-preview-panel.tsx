@@ -130,7 +130,15 @@ export function InvoicePreviewPanel({ organizationId, presentation, environment 
           email: presentation.customer.email,
         },
       },
-      shielded: { available: true },
+      shielded: {
+        available: true,
+        enabled: false,
+        payment_id_hash: null,
+        pool_contract_id: null,
+        recipient_hash: null,
+        amount_stroops: null,
+        amount_label: null,
+      },
     };
   }, [presentation, environment, selectedPaidAssetKey]);
 

@@ -73,7 +73,15 @@ export function PaymentLinkPreviewPanel({ presentation, environment }: { present
       },
       merchant_memo: presentation.description?.trim() || null,
       customer_collection: presentation.customerCollection,
-      shielded: { available: true },
+      shielded: {
+        available: true,
+        enabled: false,
+        payment_id_hash: null,
+        pool_contract_id: null,
+        recipient_hash: null,
+        amount_stroops: null,
+        amount_label: null,
+      },
     };
   }, [environment, presentation, selectedPaidAssetKey]);
 

@@ -50,7 +50,7 @@ function DetailRow({
   label,
   children,
   disabled,
-  embedded,
+  embedded = false,
 }: {
   label: string;
   children: React.ReactNode;
