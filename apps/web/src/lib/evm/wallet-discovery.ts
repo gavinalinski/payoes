@@ -21,6 +21,29 @@ export type EvmWalletProvider = {
   provider: EIP1193Provider;
 };
 
+const COINBASE_WALLET_ICON = "/marketing/logos/coinbase.png";
+
+function isCoinbaseWallet(info: Eip6963ProviderInfo) {
+  const haystack = `${info.name} ${info.rdns}`.toLowerCase();
+  return haystack.includes("coinbase");
+}
+
+function resolveWalletIcon(info: Eip6963ProviderInfo): string | null {
+  if (isCoinbaseWallet(info)) {
+    return COINBASE_WALLET_ICON;
+  }
+
+  if (
+    info.icon.startsWith("data:image/") ||
+    info.icon.startsWith("http://") ||
+    info.icon.startsWith("https://")
+  ) {
+    return info.icon;
+  }
+
+  return null;
+}
+
 export function discoverEvmWallets(
   onChange: (wallets: EvmWalletProvider[]) => void,
 ) {
@@ -37,7 +60,7 @@ export function discoverEvmWallets(
     wallets.set(info.uuid, {
       id: info.uuid,
       name: info.name,
-      icon: info.icon.startsWith("data:image/") ? info.icon : null,
+      icon: resolveWalletIcon(info),
       provider,
     });
     emit();

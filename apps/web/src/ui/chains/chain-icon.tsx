@@ -5,6 +5,10 @@ import { useState } from "react";
 import type { CctpChainId } from "@/lib/cctp/types";
 import { getCctpChainConfig } from "@/lib/cctp/chain-registry";
 
+const LOCAL_CHAIN_ICONS: Partial<Record<CctpChainId, string>> = {
+  base: "/marketing/logos/coinbase.png",
+};
+
 const CHAIN_INITIALS: Record<CctpChainId, string> = {
   stellar: "S",
   ethereum: "E",
@@ -43,15 +47,16 @@ export function ChainIcon({
   className?: string;
 }) {
   const config = getCctpChainConfig(chainId);
+  const iconUrl = LOCAL_CHAIN_ICONS[chainId] ?? config.iconUrl;
   const [imageFailed, setImageFailed] = useState(false);
 
-  if (!config.iconUrl || imageFailed) {
+  if (!iconUrl || imageFailed) {
     return <ChainIconFallback chainId={chainId} className={className} />;
   }
 
   return (
     <img
-      src={config.iconUrl}
+      src={iconUrl}
       alt=""
       className={cn(
         "inline-block shrink-0 rounded-full object-cover ring-1 ring-neutral-200",
