@@ -3,14 +3,14 @@ import type { Payment } from "@/lib/db/schema";
 const HANDLED_DEPOSIT_TX_HASHES_KEY = "handled_deposit_tx_hashes";
 export const ESCROW_DEPOSIT_CHANNEL_KEY = "escrow_deposit_channel";
 
-export type EscrowDepositChannel = "classic" | "contract";
+export type EscrowDepositChannel = "classic" | "contract" | "cctp";
 
 export function isContractEscrowDeposit(payment: Payment): boolean {
   return payment.metadata?.[ESCROW_DEPOSIT_CHANNEL_KEY] === "contract";
 }
 
 export function withEscrowDepositChannel(
-  metadata: Payment["metadata"],
+  metadata: Payment["metadata"] | undefined,
   channel: EscrowDepositChannel,
 ): Record<string, string> {
   return {

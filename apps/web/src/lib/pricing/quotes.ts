@@ -306,3 +306,23 @@ export function amountsWithinSlippage(
   const diff = Math.abs(actualNum - expectedNum) / expectedNum;
   return diff <= slippageBps / 10_000;
 }
+
+export function isAmountUnderpaid(
+  expected: string,
+  received: string,
+  slippageBps = DEFAULT_SLIPPAGE_BPS,
+) {
+  const expectedNum = Number(expected);
+  const receivedNum = Number(received);
+
+  if (!Number.isFinite(expectedNum) || !Number.isFinite(receivedNum)) {
+    return true;
+  }
+
+  if (expectedNum <= 0) {
+    return receivedNum < 0;
+  }
+
+  const minAcceptable = expectedNum * (1 - slippageBps / 10_000);
+  return receivedNum < minAcceptable;
+}

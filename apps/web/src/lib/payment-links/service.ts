@@ -341,6 +341,26 @@ export async function getPaymentLinkForOrganization(
   return link;
 }
 
+export async function deletePaymentLink(
+  publicId: string,
+  organizationId: string,
+  environment: Organization["environment"]
+) {
+  const link = await getPaymentLinkForOrganization(
+    publicId,
+    organizationId,
+    environment
+  );
+
+  if (!link) {
+    throw new Error("Payment link not found");
+  }
+
+  await db.delete(paymentLinks).where(eq(paymentLinks.id, link.id));
+
+  return { deleted: true, publicId };
+}
+
 export async function getPublicPaymentLinkDetail(publicId: string) {
   const link = await getPaymentLinkByPublicId(publicId);
 

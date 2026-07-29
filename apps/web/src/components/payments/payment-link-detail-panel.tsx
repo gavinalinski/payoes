@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertBlock } from "@/components/shared/alert-block";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { readJsonResponse } from "@/lib/http/read-json-response";
@@ -28,7 +29,7 @@ import {
   StatusBadge,
   useCopyToClipboard,
 } from "@dub/ui";
-import { ChevronRight, Copy, Dots, Hyperlink, Link4 } from "@dub/ui/icons";
+import { ChevronRight, Copy, Dots, Hyperlink, Link4, Trash } from "@dub/ui/icons";
 import { Command } from "cmdk";
 import { toast } from "sonner";
 
@@ -39,6 +40,7 @@ export function PaymentLinkDetailPanel({
   organizationId: string;
   linkId: string;
 }) {
+  const router = useRouter();
   const fetchLink = useCallback(async () => {
     const response = await fetch(
       `/api/organizations/${organizationId}/payment-links/${linkId}`,
@@ -58,6 +60,22 @@ export function PaymentLinkDetailPanel({
     organizationId,
     linkId,
   ]);
+
+  const deletePaymentLink = useCallback(async () => {
+    const response = await fetch(
+      `/api/organizations/${organizationId}/payment-links/${linkId}`,
+      { method: "DELETE" },
+    );
+    const data = (await response.json()) as { error?: string };
+
+    if (!response.ok) {
+      toast.error(data.error ?? "Unable to delete payment link");
+      return;
+    }
+
+    toast.success("Payment link deleted");
+    router.push(getPaymentsHubHref("payment-links"));
+  }, [organizationId, linkId, router]);
 
   const headerTitle = link?.product_name ?? (link ? formatPaymentLinkAmount(link) : "");
 
@@ -86,9 +104,14 @@ export function PaymentLinkDetailPanel({
           </StatusBadge>
         </div>
       ),
-      controls: <PaymentLinkDetailMenu link={link} />,
+      controls: (
+        <PaymentLinkDetailMenu
+          link={link}
+          onDelete={deletePaymentLink}
+        />
+      ),
     };
-  }, [headerTitle, link]);
+  }, [deletePaymentLink, headerTitle, link]);
 
   useSetDashboardPageHeader(headerOverride);
 
@@ -138,7 +161,13 @@ export function PaymentLinkDetailPanel({
   );
 }
 
-function PaymentLinkDetailMenu({ link }: { link: PaymentLinkRow }) {
+function PaymentLinkDetailMenu({
+  link,
+  onDelete,
+}: {
+  link: PaymentLinkRow;
+  onDelete: () => Promise<void>;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [, copyToClipboard] = useCopyToClipboard();
 
@@ -172,6 +201,17 @@ function PaymentLinkDetailMenu({ link }: { link: PaymentLinkRow }) {
               }}
             >
               Copy checkout link
+            </MenuItem>
+            <MenuItem
+              as={Command.Item}
+              icon={Trash}
+              variant="danger"
+              onSelect={() => {
+                onDelete();
+                setIsOpen(false);
+              }}
+            >
+              Delete payment link
             </MenuItem>
           </Command.List>
         </Command>

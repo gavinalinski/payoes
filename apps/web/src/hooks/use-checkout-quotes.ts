@@ -322,10 +322,16 @@ export function useCheckoutQuotes({
     ? loadingAssetKeys.has(selectedAssetKey)
     : false;
 
+  const getQuoteForAsset = useCallback(
+    (asset: AllowedAsset) => quotesByAssetKey[assetKey(asset)] ?? null,
+    [quotesByAssetKey],
+  );
+
   return {
     quote,
     quoteError,
     isLoadingQuote,
     loadQuote,
+    getQuoteForAsset,
   };
 }

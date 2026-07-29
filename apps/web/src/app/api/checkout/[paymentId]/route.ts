@@ -10,8 +10,7 @@ import { isPaymentInProgressStatus } from "@/lib/checkout/payment-state";
 import { resolvePaymentForHostedCheckout } from "@/lib/checkout-sessions/service";
 import { resolveEscrowDepositAddress } from "@/lib/stellar/escrow/config";
 import { db } from "@/lib/db";
-import { organizations } from "@/lib/db/schema";
-import { confirmPaymentWithTxHash } from "@/lib/payments/verify";
+import { organizations, type Payment } from "@/lib/db/schema";
 import {
   ensurePayablePayment,
   needsPaymentQuoteRefresh,
@@ -68,6 +67,19 @@ import {
   readShieldedMerklePathForPayment,
   readShieldedPoolStateForPayment,
 } from "@/lib/zk/pool-state";
+import {
+  calculateCctpCheckoutQuote,
+} from "@/lib/cctp/fee-quote";
+import { isCctpChainId } from "@/lib/cctp/chain-registry";
+import {
+  isCctpPayment,
+  recordCctpBurnSubmission,
+} from "@/lib/cctp/payment-metadata";
+import {
+  buildEvmCctpPayment,
+  verifyEvmCctpBurn,
+} from "@/lib/cctp/adapters/evm-adapter";
+import { relayCctpPayment } from "@/lib/cctp/relayer";
 
 const confirmSchema = z.object({
   txHash: z.string().min(1),
@@ -104,6 +116,67 @@ const confirmEscrowContractSchema = z.object({
   txHash: z.string().min(1),
   payerAddress: z.string().min(1),
 });
+
+const cctpQuoteSchema = z.object({
+  action: z.literal("cctp_quote"),
+  source_chain: z.string().min(1),
+  transfer_mode: z.enum(["fast", "standard"]).optional(),
+});
+
+const submitCctpBurnSchema = z.object({
+  action: z.literal("submit_cctp_burn"),
+  source_chain: z.string().min(1),
+  burn_tx_hash: z.string().min(1),
+  payer_address: z.string().min(1).optional(),
+  transfer_mode: z.enum(["fast", "standard"]).optional(),
+});
+
+const prepareCctpPaymentSchema = z.object({
+  action: z.literal("prepare_cctp_payment"),
+  source_chain: z.string().min(1),
+  transfer_mode: z.enum(["fast", "standard"]).optional(),
+});
+
+const cctpStatusSchema = z.object({
+  action: z.literal("cctp_status"),
+});
+
+function cctpUsdcUnavailableResponse() {
+  return NextResponse.json(
+    { error: "Cross-chain payments are only available for USDC." },
+    { status: 400 },
+  );
+}
+
+function paymentAllowsUsdc(payment: Payment) {
+  return payment.allowedAssets.some((asset) => asset.asset_code === "USDC");
+}
+
+async function resolveCctpUsdcPayment(payment: Payment) {
+  const allowedUsdc = payment.allowedAssets.find(
+    (asset) => asset.asset_code === "USDC",
+  );
+
+  if (!allowedUsdc) {
+    return null;
+  }
+
+  const canonicalUsdc = resolveAllowedAsset(allowedUsdc, payment.environment);
+  if (!payment.pricingCurrency || !payment.pricingAmount) {
+    return {
+      payment,
+      amount: payment.amount,
+      asset: canonicalUsdc,
+    };
+  }
+
+  const refreshed = await refreshPaymentQuote(payment, canonicalUsdc);
+  return {
+    payment: refreshed.payment,
+    amount: refreshed.quote.paid_amount,
+    asset: canonicalUsdc,
+  };
+}
 
 function deprecatedPaymentFlowResponse() {
   return NextResponse.json(
@@ -205,6 +278,13 @@ export async function GET(
     merchant_memo: invoice?.memo ?? paymentLinkContext.merchantMemo,
     customer_collection: paymentLinkContext.customerCollection,
     shielded: shieldedMeta,
+    cctp:
+      payment.metadata?.escrow_deposit_channel === "cctp"
+        ? {
+            source_chain: payment.metadata.cctp_source_chain,
+            phase: payment.metadata.cctp_phase,
+          }
+        : null,
   });
 }
 
@@ -549,6 +629,40 @@ export async function POST(
     }
   }
 
+  if (body.action === "cctp_status") {
+    const parsed = cctpStatusSchema.safeParse(body);
+    if (!parsed.success || !isCctpPayment(resolved.payment)) {
+      return NextResponse.json(
+        { error: "CCTP payment has not been submitted." },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const result = await relayCctpPayment(resolved.payment);
+      const completed = result.payment.status === "completed";
+      return NextResponse.json(
+        {
+          status: result.payment.status,
+          phase: completed ? "completed" : result.status,
+          mint_tx_hash:
+            "mintTxHash" in result ? result.mintTxHash : undefined,
+        },
+        { status: completed ? 200 : 202 },
+      );
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to complete cross-network payment.",
+        },
+        { status: 502 },
+      );
+    }
+  }
+
   const payable = await ensurePayablePayment(resolved.payment);
 
   if (payable.error) {
@@ -556,6 +670,181 @@ export async function POST(
   }
 
   const { payment } = { payment: payable.payment };
+
+  if (body.action === "cctp_quote") {
+    const parsed = cctpQuoteSchema.safeParse(body);
+
+    if (!parsed.success || !isCctpChainId(parsed.data.source_chain)) {
+      return NextResponse.json({ error: "Invalid CCTP source chain" }, { status: 400 });
+    }
+
+    if (!paymentAllowsUsdc(payment)) {
+      return cctpUsdcUnavailableResponse();
+    }
+
+    const cctpPayment = await resolveCctpUsdcPayment(payment);
+    if (!cctpPayment) {
+      return NextResponse.json(
+        { error: "Payment quote is missing. Try again in a moment." },
+        { status: 400 },
+      );
+    }
+
+    const quote = await calculateCctpCheckoutQuote({
+      environment: payment.environment,
+      sourceChainId: parsed.data.source_chain,
+      paymentAmount: cctpPayment.amount,
+      transferMode: parsed.data.transfer_mode,
+    });
+
+    return NextResponse.json({ quote });
+  }
+
+  if (body.action === "prepare_cctp_payment") {
+    const parsed = prepareCctpPaymentSchema.safeParse(body);
+
+    if (
+      !parsed.success ||
+      !isCctpChainId(parsed.data.source_chain) ||
+      parsed.data.source_chain === "stellar"
+    ) {
+      return NextResponse.json(
+        { error: "Invalid CCTP source chain" },
+        { status: 400 },
+      );
+    }
+
+    if (payment.paymentFlow !== "escrow" || !paymentAllowsUsdc(payment)) {
+      return cctpUsdcUnavailableResponse();
+    }
+
+    const cctpPayment = await resolveCctpUsdcPayment(payment);
+    if (!cctpPayment) {
+      return NextResponse.json(
+        { error: "USDC quote is unavailable. Try again in a moment." },
+        { status: 400 },
+      );
+    }
+
+    const quote = await calculateCctpCheckoutQuote({
+      environment: payment.environment,
+      sourceChainId: parsed.data.source_chain,
+      paymentAmount: cctpPayment.amount,
+      transferMode: parsed.data.transfer_mode,
+    });
+    const destinationAddress = resolveEscrowDepositAddress({
+      environment: payment.environment,
+      publicId: payment.publicId,
+      depositAddress: payment.depositAddress,
+    });
+
+    try {
+      return NextResponse.json({
+        quote,
+        payment: buildEvmCctpPayment({
+          environment: payment.environment,
+          sourceChainId: parsed.data.source_chain,
+          destinationAddress,
+          quote,
+        }),
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "This network is not available.",
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  if (body.action === "submit_cctp_burn") {
+    const parsed = submitCctpBurnSchema.safeParse(body);
+
+    if (!parsed.success || !isCctpChainId(parsed.data.source_chain)) {
+      return NextResponse.json({ error: "Invalid CCTP burn submission" }, { status: 400 });
+    }
+
+    if (parsed.data.source_chain === "stellar") {
+      return NextResponse.json(
+        { error: "Use the Stellar payment flow for Stellar network payments." },
+        { status: 400 },
+      );
+    }
+
+    if (!paymentAllowsUsdc(payment)) {
+      return cctpUsdcUnavailableResponse();
+    }
+
+    const cctpPayment = await resolveCctpUsdcPayment(payment);
+    if (!cctpPayment) {
+      return NextResponse.json(
+        { error: "Payment quote is missing. Try again in a moment." },
+        { status: 400 },
+      );
+    }
+
+    const transferMode = parsed.data.transfer_mode ?? "fast";
+    const destinationAddress = resolveEscrowDepositAddress({
+      environment: payment.environment,
+      publicId: payment.publicId,
+      depositAddress: payment.depositAddress,
+    });
+
+    let verifiedBurn;
+    try {
+      verifiedBurn = await verifyEvmCctpBurn({
+        environment: payment.environment,
+        sourceChainId: parsed.data.source_chain,
+        destinationAddress,
+        paymentAmount: cctpPayment.amount,
+        transferMode,
+        burnTxHash: parsed.data.burn_tx_hash,
+        payerAddress: parsed.data.payer_address,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to verify the burn transaction.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const quote = await calculateCctpCheckoutQuote({
+      environment: payment.environment,
+      sourceChainId: parsed.data.source_chain,
+      paymentAmount: cctpPayment.amount,
+      transferMode,
+    });
+    const quoteForMetadata = {
+      ...quote,
+      totalBurnAmount: verifiedBurn.totalBurnAmount,
+      maxFeeAmount: verifiedBurn.maxFeeAmount,
+    };
+
+    const updated = await recordCctpBurnSubmission(cctpPayment.payment, {
+      sourceChainId: parsed.data.source_chain,
+      burnTxHash: parsed.data.burn_tx_hash,
+      payerAddress: parsed.data.payer_address ?? null,
+      quote: quoteForMetadata,
+    });
+
+    return NextResponse.json(
+      {
+        status: updated.status,
+        phase: "attestation_pending",
+        quote: quoteForMetadata,
+      },
+      { status: 202 },
+    );
+  }
 
   if (body.action === "confirm_classic_deposit") {
     const parsed = confirmClassicDepositSchema.safeParse(body);

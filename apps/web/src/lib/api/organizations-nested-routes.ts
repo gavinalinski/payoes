@@ -19,6 +19,7 @@ import {
 } from "@/lib/invoices/service";
 import { getOrganizationForMember } from "@/lib/organizations/settlement-wallet";
 import {
+  deletePaymentLink,
   getPaymentLinkForOrganization,
   serializePaymentLink,
 } from "@/lib/payment-links/service";
@@ -127,6 +128,23 @@ export async function handleOrganizationNestedRoute(
     return NextResponse.json(
       await serializePaymentLink(link, { includeItems: true }),
     );
+  }
+
+  if (resource === "payment-links" && rest.length === 1 && request.method === "DELETE") {
+    try {
+      await deletePaymentLink(rest[0], organization.id, organization.environment);
+      return NextResponse.json({ deleted: true });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to delete payment link",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   if (resource === "payments" && rest.length === 1 && rest[0] === "counts" && request.method === "GET") {

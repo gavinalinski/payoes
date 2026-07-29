@@ -59,6 +59,10 @@ export type CheckoutData = {
     amount_stroops: string | null;
     amount_label: string | null;
   } | null;
+  cctp?: {
+    source_chain: string;
+    phase: string;
+  } | null;
   items: CheckoutLineItem[];
   merchant: {
     name: string;

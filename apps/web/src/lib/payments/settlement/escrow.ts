@@ -32,9 +32,9 @@ import {
   type RefundReason,
 } from "@/lib/payments/settlement/constants";
 import {
-  amountsWithinSlippage,
   applySendMaxBuffer,
   assetsMatch,
+  isAmountUnderpaid,
   isQuoteExpired,
 } from "@/lib/pricing/quotes";
 import { getEscrowConfig } from "@/lib/stellar/escrow/config";
@@ -69,6 +69,7 @@ import {
 import { submitEscrowSignedXdr } from "@/lib/stellar/escrow/submit";
 import { dispatchWebhookEvent } from "@/lib/webhooks/delivery";
 import { isPaymentSessionExpired } from "@/lib/payments/quote-service";
+import { isCctpPayment } from "@/lib/cctp/payment-metadata";
 
 function settlementAsset(payment: Payment): AllowedAsset {
   return {
@@ -462,7 +463,7 @@ async function refundManualEscrowDeposit(
 
 function isUnderpay(payment: Payment, receivedAmount: string) {
   const expected = payment.quotedPaidAmount ?? payment.amount;
-  return !amountsWithinSlippage(expected, receivedAmount, 50);
+  return isAmountUnderpaid(expected, receivedAmount, 50);
 }
 
 function isWrongAsset(payment: Payment, received: AllowedAsset) {
@@ -860,10 +861,22 @@ export async function processEscrowSettlement(payment: Payment) {
       });
     }
 
-    const result = await settleSameAssetEscrowDepositOnContract({
-      payment: settling,
-      payerAddress,
-    }).catch(async (contractError) => {
+    const result = isCctpPayment(settling)
+      ? await submitEscrowPayment({
+          keypair: escrow.keypair,
+          destinationPublicKey: settling.receivingAddress,
+          amount: merchantAmount,
+          asset: {
+            assetCode: receivedAsset.asset_code,
+            issuerAddress: receivedAsset.issuer_address,
+          },
+          environment: settling.environment,
+          memo: settling.memo,
+        })
+      : await settleSameAssetEscrowDepositOnContract({
+          payment: settling,
+          payerAddress,
+        }).catch(async (contractError) => {
       if (
         !isSorobanPaymentAlreadyFinalizedError(contractError) &&
         !isSorobanPaymentNotRegisteredError(contractError)
@@ -882,7 +895,7 @@ export async function processEscrowSettlement(payment: Payment) {
         environment: settling.environment,
         memo: settling.memo,
       });
-    });
+        });
 
     const completed =
       settling.status === "completed"

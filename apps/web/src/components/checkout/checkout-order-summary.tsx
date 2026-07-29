@@ -113,7 +113,9 @@ export function CheckoutOrderSummary({
 
   const totalLabel = hasPricing
     ? formatInvoiceAmount(data.payment.pricing_amount!, data.payment.pricing_currency!)
-    : formatTokenWithAsset(data.payment.amount, settlementLabel);
+    : data.payment.amount
+      ? formatTokenWithAsset(data.payment.amount, settlementLabel)
+      : "—";
 
   const memo = data.invoice?.memo ?? data.merchant_memo ?? null;
   const referenceLabel = data.invoice ? data.invoice.invoice_number : sourceLabel;

@@ -17,7 +17,11 @@ import { hasCustomerCollection, type PaymentLinkCustomerInput } from "@/lib/paym
 import { getPaymentLinkCustomerInputError } from "@/lib/payment-links/validate-customer-input";
 import { CheckoutAdditionalInfoFields } from "@/components/checkout/checkout-additional-info-fields";
 import { CheckoutPaymentWaitingBanner, getCheckoutPaymentWaitingVariant } from "@/components/checkout/checkout-payment-loading";
+import { CheckoutNetworkSelector } from "@/components/checkout/checkout-network-selector";
+import { CheckoutCctpWalletPanel } from "@/components/checkout/checkout-cctp-wallet-panel";
 import { getDocsUrl } from "@/lib/docs/url";
+import type { CctpChainId, CctpFeeEstimate } from "@/lib/cctp/types";
+import type { EvmWalletProvider } from "@/lib/evm/wallet-discovery";
 import type { AllowedAsset, CheckoutData, PaymentQuote } from "./checkout-types";
 import { PaymentQrCode } from "./payment-qr-code";
 import { PaymentQrCodeSkeleton } from "./payment-qr-code-skeleton";
@@ -202,6 +206,10 @@ export type CheckoutViewProps = {
   setSelectedPaidAssetKey: (key: string) => void;
   isAssetDropdownOpen: boolean;
   setIsAssetDropdownOpen: (open: boolean) => void;
+  selectedNetwork?: CctpChainId;
+  setSelectedNetwork?: (network: CctpChainId) => void;
+  isNetworkDropdownOpen?: boolean;
+  setIsNetworkDropdownOpen?: (open: boolean) => void;
   isMobileItemsOpen: boolean;
   setIsMobileItemsOpen: (open: boolean) => void;
   address: string | null;
@@ -218,6 +226,16 @@ export type CheckoutViewProps = {
   networkError: string | null;
   connectError: string | null;
   showQrLoading: boolean;
+  cctpQuote?: CctpFeeEstimate | null;
+  isFetchingCctpQuote?: boolean;
+  isPayingCctp?: boolean;
+  cctpStatusLabel?: string | null;
+  evmWallets?: EvmWalletProvider[];
+  evmAddress?: string | null;
+  evmWalletName?: string | null;
+  isEvmConnecting?: boolean;
+  onConnectEvmWallet?: (walletId: string) => void;
+  onPayCctp?: () => void;
   dropdownRef?: React.RefObject<HTMLDivElement | null>;
   paymentMethod?: CheckoutPaymentMethod;
   // Callbacks
@@ -343,6 +361,10 @@ export function CheckoutView({
   setSelectedPaidAssetKey,
   isAssetDropdownOpen,
   setIsAssetDropdownOpen,
+  selectedNetwork = "stellar",
+  setSelectedNetwork,
+  isNetworkDropdownOpen = false,
+  setIsNetworkDropdownOpen,
   isMobileItemsOpen,
   setIsMobileItemsOpen,
   address,
@@ -359,6 +381,16 @@ export function CheckoutView({
   networkError,
   connectError,
   showQrLoading,
+  cctpQuote = null,
+  isFetchingCctpQuote = false,
+  isPayingCctp = false,
+  cctpStatusLabel = null,
+  evmWallets = [],
+  evmAddress = null,
+  evmWalletName = null,
+  isEvmConnecting = false,
+  onConnectEvmWallet,
+  onPayCctp,
   dropdownRef,
   paymentMethod = "qr",
   onPaymentMethodChange,
@@ -383,9 +415,11 @@ export function CheckoutView({
   const privatePaymentAvailable = Boolean(data.shielded?.available);
   const privatePaymentChecked = usePrivatePayment || data.payment.payment_flow === "zk_shielded";
   const privatePaymentLocked = data.payment.payment_flow === "zk_shielded";
-  const showPrivatePaymentOption = paymentMethod === "wallet" && privatePaymentAvailable && (data.payment.payment_flow === "escrow" || data.payment.payment_flow === "zk_shielded");
+  const isUsdcSelected = selectedPaidAsset?.asset_code === "USDC";
+  const isWalletCctpNetwork = paymentMethod === "wallet" && isUsdcSelected && selectedNetwork !== "stellar";
+  const showPrivatePaymentOption = paymentMethod === "wallet" && !isWalletCctpNetwork && privatePaymentAvailable && (data.payment.payment_flow === "escrow" || data.payment.payment_flow === "zk_shielded");
   const privatePaymentOption = showPrivatePaymentOption ? <PrivatePaymentOption checked={privatePaymentChecked} disabled={privatePaymentLocked || isRefreshingRate || isPaying || isConfirming || isConnecting} onChange={(checked) => onUsePrivatePaymentChange?.(checked)} /> : null;
-  const isPaymentWaiting = isProcessing || isPaying || isConfirming;
+  const isPaymentWaiting = isProcessing || isPaying || isPayingCctp || isConfirming;
   const showCustomerInfoFields = hasCustomerCollection(data.customer_collection) && !isCompleted && !isSessionExpired && !isPaymentWaiting;
   const customerCollectionKey = useMemo(() => JSON.stringify(data.customer_collection ?? null), [data.customer_collection]);
   const [customerPanel, setCustomerPanel] = useState<"details" | "payment">(showCustomerInfoFields ? "details" : "payment");
@@ -457,7 +491,7 @@ export function CheckoutView({
     isPaying,
     isConfirming,
   });
-  const paymentMethodTabsDisabled = isPaying || isConfirming || isConnecting || Boolean(paymentWaitingVariant);
+  const paymentMethodTabsDisabled = isPaying || isPayingCctp || isConfirming || isConnecting || isEvmConnecting || Boolean(paymentWaitingVariant);
   const showPaymentMethodTabs = !isCompleted && !paymentWaitingVariant && !isSessionExpired;
 
   const paymentPanelPaddingX = disabled ? "px-8" : cn("px-5", whenDesktop(embedded, "@lg:px-10 @lg:pl-20 @lg:pr-12"));
@@ -600,8 +634,15 @@ export function CheckoutView({
                         <AnimatedSizeContainer height className="!overflow-visible" transition={checkoutPaymentViewTransition}>
                           <AnimatePresence mode="wait" initial={false}>
                             {paymentMethod === "wallet" ? (
-                              <motion.div key="wallet-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition}>
-                                <CheckoutWalletPanel address={address} displayAmount={displayAmount} displayAsset={displayAsset} isQuoteReady={isQuoteReady} isFetchingQuote={showFetchingQuote} privatePaymentOption={privatePaymentOption} preview={disabled} isPaying={isPaying} isConfirming={isConfirming} isRefreshingRate={isRefreshingRate} isConnecting={isConnecting} paymentBlocked={paymentBlocked} pendingTxHash={pendingTxHash} confirmExhausted={confirmExhausted} onConnect={onConnectWallet} onPay={onPay} onRetryConfirm={onRetryConfirm} />
+                              <motion.div key={isWalletCctpNetwork ? "cctp-wallet-payment" : "stellar-wallet-payment"} initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition} className="space-y-4">
+                                {isUsdcSelected ? (
+                                  <CheckoutNetworkSelector selectedNetwork={selectedNetwork} isOpen={isNetworkDropdownOpen} disabled={disabled || isRefreshingRate || isPaying || isConfirming || isPayingCctp || isEvmConnecting} preview={disabled} onOpenChange={(open) => setIsNetworkDropdownOpen?.(open)} onNetworkChange={(network) => setSelectedNetwork?.(network)} />
+                                ) : null}
+                                {isWalletCctpNetwork ? (
+                                  <CheckoutCctpWalletPanel wallets={evmWallets} address={evmAddress} walletName={evmWalletName} quote={cctpQuote} isFetchingQuote={isFetchingCctpQuote} isConnecting={isEvmConnecting} isPaying={isPayingCctp} paymentBlocked={paymentBlocked} preview={disabled} statusLabel={cctpStatusLabel} onConnect={(walletId) => onConnectEvmWallet?.(walletId)} onPay={() => onPayCctp?.()} />
+                                ) : (
+                                  <CheckoutWalletPanel address={address} displayAmount={displayAmount} displayAsset={displayAsset} isQuoteReady={isQuoteReady} isFetchingQuote={showFetchingQuote} privatePaymentOption={privatePaymentOption} preview={disabled} isPaying={isPaying} isConfirming={isConfirming} isRefreshingRate={isRefreshingRate} isConnecting={isConnecting} paymentBlocked={paymentBlocked} pendingTxHash={pendingTxHash} confirmExhausted={confirmExhausted} onConnect={onConnectWallet} onPay={onPay} onRetryConfirm={onRetryConfirm} />
+                                )}
                               </motion.div>
                             ) : (
                               <motion.div key="qr-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition} className={cn(disabled ? "space-y-4" : "space-y-5")}>

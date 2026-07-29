@@ -23,7 +23,7 @@ import {
   useRouterStuff,
   useTable,
 } from "@dub/ui";
-import { Copy, Dots, Hyperlink } from "@dub/ui/icons";
+import { Copy, Dots, Hyperlink, Trash } from "@dub/ui/icons";
 import { formatDate } from "@dub/utils";
 import type { Row, Table as TableType } from "@tanstack/react-table";
 import { Command } from "cmdk";
@@ -73,6 +73,7 @@ export function PaymentLinksTable({
 }) {
   const router = useRouter();
   const { searchParams, queryParams } = useRouterStuff();
+  const [localRefreshKey, setLocalRefreshKey] = useState(0);
 
   const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
   const search = searchParams.get("search") ?? "";
@@ -123,7 +124,7 @@ export function PaymentLinksTable({
     search,
     sortOrder,
     status,
-    refreshKey,
+    refreshKey + localRefreshKey,
   ]);
 
   const columns = useMemo(
@@ -193,11 +194,15 @@ export function PaymentLinksTable({
           <EditColumnsButton table={table} />
         ),
         cell: ({ row }: { row: Row<PaymentLinkRow> }) => (
-          <RowMenuButton row={row} />
+          <RowMenuButton
+            row={row}
+            organizationId={organizationId}
+            onDeleted={() => setLocalRefreshKey((key) => key + 1)}
+          />
         ),
       },
     ],
-    [],
+    [organizationId],
   );
 
   const getLinkUrl = (linkId: string) => `/dashboard/payments/links/${linkId}`;
@@ -261,9 +266,29 @@ export function PaymentLinksTable({
   );
 }
 
-function RowMenuButton({ row }: { row: Row<PaymentLinkRow> }) {
+function RowMenuButton({
+  row,
+  organizationId,
+  onDeleted,
+}: {
+  row: Row<PaymentLinkRow>;
+  organizationId: string;
+  onDeleted: () => void;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [, copyToClipboard] = useCopyToClipboard();
+
+  async function handleDelete() {
+    const response = await fetch(
+      `/api/organizations/${organizationId}/payment-links/${row.original.id}`,
+      { method: "DELETE" },
+    );
+
+    if (!response.ok) {
+      const data = (await response.json()) as { error?: string };
+      throw new Error(data.error ?? "Unable to delete payment link");
+    }
+  }
 
   return (
     <Popover
@@ -295,6 +320,27 @@ function RowMenuButton({ row }: { row: Row<PaymentLinkRow> }) {
               }}
             >
               Copy checkout link
+            </MenuItem>
+            <MenuItem
+              as={Command.Item}
+              icon={Trash}
+              variant="danger"
+              onSelect={() => {
+                setIsOpen(false);
+                toast.promise(handleDelete(), {
+                  loading: "Deleting payment link...",
+                  success: () => {
+                    onDeleted();
+                    return "Payment link deleted";
+                  },
+                  error: (err) =>
+                    err instanceof Error
+                      ? err.message
+                      : "Unable to delete payment link",
+                });
+              }}
+            >
+              Delete payment link
             </MenuItem>
           </Command.List>
         </Command>

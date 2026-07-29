@@ -8,6 +8,8 @@ import { BusinessMark } from "@/components/business/business-mark";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
 import { usePaymentQuoteCountdown } from "@/hooks/use-payment-quote-countdown";
 import { useCheckoutQuotes } from "@/hooks/use-checkout-quotes";
+import { useCctpQuote } from "@/hooks/use-cctp-quote";
+import { useEvmWallet } from "@/hooks/use-evm-wallet";
 import { useCheckoutEmbed } from "@/hooks/use-checkout-embed";
 import { formatInvoiceAmount } from "@/lib/invoices/amount";
 import { formatAmountWithUnit, formatTokenWithAsset } from "@/lib/format/amount";
@@ -16,10 +18,6 @@ import { getHorizonUrl, getNetworkPassphrase } from "@/lib/stellar/network";
 import { formatHorizonSubmitError } from "@/lib/stellar/errors";
 import type { Organization } from "@/lib/db/schema";
 import { cn } from "@dub/utils";
-import { Button, Combobox, type ComboboxOption, CopyButton } from "@dub/ui";
-import { Check2 } from "@dub/ui/icons";
-import { getAssetIconUrl } from "@/lib/assets/icons";
-import { getOfficialAsset } from "@/lib/payment-methods/official-assets";
 
 import type { PaymentLinkCustomerInput } from "@/lib/payment-links/types";
 import { getPaymentLinkCustomerInputError } from "@/lib/payment-links/validate-customer-input";
@@ -27,6 +25,12 @@ import type {
   AllowedAsset,
   CheckoutData,
 } from "./checkout-types";
+import type { CctpChainId, CctpFeeEstimate } from "@/lib/cctp/types";
+import {
+  executeEvmCctpPayment,
+  type PreparedEvmCctpPayment,
+} from "@/lib/cctp/adapters/evm-wallet";
+import { isCctpChainId } from "@/lib/cctp/chain-registry";
 import { CheckoutLoadingState } from "./checkout-loading-state";
 import { CheckoutView } from "./checkout-view";
 import { buildCheckoutManualPaymentQrValue } from "@/lib/checkout/manual-payment-qr";
@@ -47,14 +51,6 @@ import {
 
 function assetKey(asset: AllowedAsset) {
   return `${asset.asset_code}:${asset.issuer_address ?? ""}`;
-}
-
-function assetToOption(asset: AllowedAsset): ComboboxOption {
-  return {
-    value: assetKey(asset),
-    label: asset.asset_code,
-    meta: asset,
-  };
 }
 
 function getSourceLabel(sourceType: string | null) {
@@ -127,6 +123,10 @@ export function CheckoutClient({
   const [customerInput, setCustomerInput] = useState<PaymentLinkCustomerInput>({});
   const [restoredPaymentId, setRestoredPaymentId] = useState(paymentId);
   const [paymentMethod, setPaymentMethod] = useState<"qr" | "wallet">("qr");
+  const [selectedNetwork, setSelectedNetwork] = useState<CctpChainId>("stellar");
+  const [isNetworkDropdownOpen, setIsNetworkDropdownOpen] = useState(false);
+  const [isPayingCctp, setIsPayingCctp] = useState(false);
+  const [cctpStatusLabel, setCctpStatusLabel] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,6 +146,8 @@ export function CheckoutClient({
     setPendingTxHash(getStoredCheckoutTxHash(paymentId));
     setConfirmExhausted(false);
     setPaymentMethod("qr");
+    setSelectedNetwork("stellar");
+    setCctpStatusLabel(null);
   }
 
   const environment = data?.payment.environment ?? "sandbox";
@@ -158,41 +160,35 @@ export function CheckoutClient({
     networkError,
     connectError,
   } = useStellarWallet(environment, { restoreSession: false });
-
-  const handlePaymentMethodChange = useCallback(
-    async (method: "qr" | "wallet") => {
-      setPaymentMethod(method);
-      if (method === "qr") {
-        setUsePrivatePayment(false);
-        await disconnect();
-      }
-    },
-    [disconnect],
-  );
+  const {
+    wallets: evmWallets,
+    address: evmAddress,
+    walletName: evmWalletName,
+    provider: evmProvider,
+    isConnecting: isEvmConnecting,
+    connectError: evmConnectError,
+    connect: connectEvmWallet,
+    disconnect: disconnectEvmWallet,
+    clearErrors: clearEvmWalletErrors,
+  } = useEvmWallet();
 
   const handleDismissAlert = useCallback(() => {
     setError(null);
     setPaymentStatusInfo(null);
     clearWalletErrors();
-  }, [clearWalletErrors]);
+    clearEvmWalletErrors();
+  }, [clearEvmWalletErrors, clearWalletErrors]);
 
   const allowedAssets = useMemo(
     () => data?.payment.allowed_assets ?? [],
     [data?.payment.allowed_assets],
-  );
-  const assetOptions = useMemo(
-    () => allowedAssets.map(assetToOption),
-    [allowedAssets],
   );
 
   const selectedPaidAsset = useMemo(() => {
     return allowedAssets.find((asset) => assetKey(asset) === selectedPaidAssetKey) ?? null;
   }, [allowedAssets, selectedPaidAssetKey]);
 
-  const selectedAssetOption = useMemo(
-    () => assetOptions.find((option) => option.value === selectedPaidAssetKey) ?? null,
-    [assetOptions, selectedPaidAssetKey],
-  );
+  const isUsdcSelected = selectedPaidAsset?.asset_code === "USDC";
 
   const hasPricing = Boolean(
     data?.payment.pricing_currency && data?.payment.pricing_amount,
@@ -201,6 +197,7 @@ export function CheckoutClient({
   const paymentStatus = data?.payment.status;
   const skipQuotes =
     Boolean(pendingTxHash) ||
+    Boolean(data?.cctp) ||
     paymentStatus === "completed" ||
     (paymentStatus != null && isCheckoutProcessingStatus(paymentStatus));
 
@@ -211,7 +208,7 @@ export function CheckoutClient({
         assetsMatch(data.payment.paid_asset, selectedPaidAsset),
     );
 
-  const { quote, quoteError, isLoadingQuote, loadQuote } = useCheckoutQuotes({
+  const { quote, quoteError, isLoadingQuote, loadQuote, getQuoteForAsset } = useCheckoutQuotes({
     paymentId,
     allowedAssets,
     selectedPaidAsset,
@@ -246,6 +243,7 @@ export function CheckoutClient({
     : false;
   const paymentBlocked =
     isPayProcessing ||
+    Boolean(data?.cctp) ||
     Boolean(depositTrustlineError) ||
     (hasPricing && (!quote || isLoadingQuote || quoteExpired || isRefreshingRate));
 
@@ -271,12 +269,25 @@ export function CheckoutClient({
     }
 
     setData(json);
+    if (json.cctp?.source_chain && isCctpChainId(json.cctp.source_chain)) {
+      setSelectedNetwork(json.cctp.source_chain);
+      setCctpStatusLabel("Payment sent. Waiting for confirmation...");
+    }
     if (json.payment.payment_flow === "zk_shielded") {
       setUsePrivatePayment(true);
     }
     const firstAsset = json.payment.allowed_assets[0];
     if (firstAsset) {
-      setSelectedPaidAssetKey(getInitialPaidAssetKey(json.payment.allowed_assets));
+      const cctpUsdc = json.cctp
+        ? json.payment.allowed_assets.find(
+            (asset) => asset.asset_code === "USDC",
+          )
+        : null;
+      setSelectedPaidAssetKey(
+        cctpUsdc
+          ? assetKey(cctpUsdc)
+          : getInitialPaidAssetKey(json.payment.allowed_assets),
+      );
     }
   }, [paymentId]);
 
@@ -410,8 +421,8 @@ export function CheckoutClient({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            action: "check_deposit",
-            tx_hash: pendingTxHash ?? undefined,
+            action: data.cctp ? "cctp_status" : "check_deposit",
+            tx_hash: data.cctp ? undefined : (pendingTxHash ?? undefined),
           }),
         });
 
@@ -547,6 +558,72 @@ export function CheckoutClient({
     data?.payment.settlement_asset.asset_code ??
     "XLM";
 
+  const usdcAsset = useMemo(
+    () => allowedAssets.find((asset) => asset.asset_code === "USDC") ?? null,
+    [allowedAssets],
+  );
+  const usdcPricingQuote = usdcAsset ? getQuoteForAsset(usdcAsset) : null;
+  const cctpAmountKey = hasPricing
+    ? (usdcPricingQuote?.paid_amount ?? null)
+    : (data?.payment.amount ?? null);
+  const cctpPrefetchEnabled =
+    Boolean(data) &&
+    Boolean(usdcAsset) &&
+    Boolean(cctpAmountKey) &&
+    (!hasPricing ||
+      Boolean(
+        usdcPricingQuote &&
+          !quoteExpired &&
+          !isRefreshingRate,
+      )) &&
+    !skipQuotes;
+
+  const {
+    quote: cctpQuote,
+    error: cctpQuoteError,
+    isFetchingQuote: isFetchingCctpQuote,
+    setQuote: setCctpQuote,
+    reset: resetCctpQuote,
+  } = useCctpQuote({
+    paymentId,
+    sourceChain: selectedNetwork,
+    prefetchEnabled: cctpPrefetchEnabled,
+    amountKey: cctpAmountKey,
+    rateLockExpiresAt: hasPricing ? (usdcPricingQuote?.expires_at ?? null) : null,
+  });
+
+  const handlePaymentMethodChange = useCallback(
+    async (method: "qr" | "wallet") => {
+      setPaymentMethod(method);
+
+      if (method === "qr") {
+        setSelectedNetwork("stellar");
+        setIsNetworkDropdownOpen(false);
+        setUsePrivatePayment(false);
+        setCctpStatusLabel(null);
+        disconnectEvmWallet();
+        await disconnect();
+      }
+    },
+    [disconnect, disconnectEvmWallet],
+  );
+
+  const handleNetworkChange = useCallback(
+    async (network: CctpChainId) => {
+      setSelectedNetwork(network);
+      setCctpStatusLabel(null);
+
+      if (network === "stellar") {
+        disconnectEvmWallet();
+        return;
+      }
+
+      setUsePrivatePayment(false);
+      await disconnect();
+    },
+    [disconnect, disconnectEvmWallet],
+  );
+
   useEffect(() => {
     if (
       !pendingTxHash ||
@@ -630,7 +707,7 @@ export function CheckoutClient({
   ]);
 
   async function handlePay() {
-    if (!data || !address || !selectedPaidAsset) {
+    if (!data || !address || !selectedPaidAsset || selectedNetwork !== "stellar") {
       return;
     }
 
@@ -764,6 +841,128 @@ export function CheckoutClient({
     }
   }
 
+  async function handlePayCctp() {
+    if (!data || selectedNetwork === "stellar") {
+      return;
+    }
+
+    if (!evmProvider || !evmAddress) {
+      setError("Connect an EVM wallet to continue.");
+      return;
+    }
+
+    setIsPayingCctp(true);
+    setError(null);
+    setPaymentStatusInfo(null);
+
+    try {
+      const prepareResponse = await fetch(`/api/checkout/${paymentId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "prepare_cctp_payment",
+          source_chain: selectedNetwork,
+        }),
+      });
+      const prepared = (await prepareResponse.json().catch(() => ({}))) as {
+        error?: string;
+        quote?: CctpFeeEstimate;
+        payment?: PreparedEvmCctpPayment;
+      };
+
+      if (!prepareResponse.ok || !prepared.payment || !prepared.quote) {
+        setError(prepared.error ?? "This network is not available.");
+        return;
+      }
+
+      setCctpQuote(prepared.quote);
+      const result = await executeEvmCctpPayment(
+        prepared.payment,
+        evmProvider,
+        (status) => {
+          setCctpStatusLabel(
+            status === "connecting"
+              ? "Connecting wallet..."
+              : status === "approving"
+                ? "Approve USDC in your wallet..."
+                : "Confirm payment in your wallet...",
+          );
+        },
+      );
+      setCctpStatusLabel("Payment sent. Waiting for confirmation...");
+
+      const submitResponse = await fetch(`/api/checkout/${paymentId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "submit_cctp_burn",
+          source_chain: selectedNetwork,
+          burn_tx_hash: result.burnHash,
+          payer_address: result.account,
+          transfer_mode: prepared.quote.transferMode,
+        }),
+      });
+      const submitted = (await submitResponse.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!submitResponse.ok && submitResponse.status !== 202) {
+        setError(submitted.error ?? "Unable to confirm payment.");
+        return;
+      }
+
+      setCctpStatusLabel("Payment sent. Waiting for confirmation...");
+
+      for (let attempt = 0; attempt < 90; attempt += 1) {
+        if (attempt > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+
+        const statusResponse = await fetch(`/api/checkout/${paymentId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "cctp_status" }),
+        });
+        const status = (await statusResponse.json().catch(() => ({}))) as {
+          status?: string;
+          phase?: string;
+          error?: string;
+        };
+
+        if (statusResponse.ok && status.phase === "completed") {
+          setCctpStatusLabel(null);
+          await reloadCheckoutData();
+          return;
+        }
+
+        if (statusResponse.status !== 202) {
+          throw new Error(
+            status.error ?? "Unable to complete payment on Stellar.",
+          );
+        }
+
+        setCctpStatusLabel(
+          status.phase === "minted"
+            ? "Finalizing payment..."
+            : "Waiting for network confirmation...",
+        );
+      }
+
+      throw new Error(
+        "Payment is still processing. You can safely leave this page and check again later.",
+      );
+    } catch (payError) {
+      setError(
+        payError instanceof Error
+          ? payError.message
+          : "Unable to complete payment.",
+      );
+      setCctpStatusLabel(null);
+    } finally {
+      setIsPayingCctp(false);
+    }
+  }
+
   useCheckoutEmbed({
     embedded,
     paymentId,
@@ -867,9 +1066,26 @@ export function CheckoutClient({
       allowedAssets={allowedAssets}
       selectedPaidAsset={selectedPaidAsset}
       selectedPaidAssetKey={selectedPaidAssetKey}
-      setSelectedPaidAssetKey={setSelectedPaidAssetKey}
+      setSelectedPaidAssetKey={(key) => {
+        const nextAsset = allowedAssets.find((asset) => assetKey(asset) === key);
+        setSelectedPaidAssetKey(key);
+
+        if (nextAsset?.asset_code !== "USDC") {
+          setSelectedNetwork("stellar");
+          setIsNetworkDropdownOpen(false);
+          resetCctpQuote();
+          disconnectEvmWallet();
+          setCctpStatusLabel(null);
+        }
+      }}
       isAssetDropdownOpen={isAssetDropdownOpen}
       setIsAssetDropdownOpen={setIsAssetDropdownOpen}
+      selectedNetwork={selectedNetwork}
+      setSelectedNetwork={(network) => {
+        void handleNetworkChange(network);
+      }}
+      isNetworkDropdownOpen={isNetworkDropdownOpen}
+      setIsNetworkDropdownOpen={setIsNetworkDropdownOpen}
       isMobileItemsOpen={isMobileItemsOpen}
       setIsMobileItemsOpen={setIsMobileItemsOpen}
       address={address}
@@ -880,12 +1096,36 @@ export function CheckoutClient({
       isConnecting={isConnecting}
       isFetchingQuote={isFetchingQuote}
       paymentBlocked={paymentBlocked}
-      quoteError={quoteError}
+      quoteError={
+        paymentMethod === "wallet" &&
+        isUsdcSelected &&
+        selectedNetwork !== "stellar"
+          ? (cctpQuoteError ?? quoteError)
+          : quoteError
+      }
       depositTrustlineError={depositTrustlineError}
       error={error}
       networkError={networkError}
-      connectError={connectError}
+      connectError={
+        paymentMethod === "wallet" && selectedNetwork !== "stellar"
+          ? evmConnectError
+          : connectError
+      }
       showQrLoading={showQrLoading}
+      cctpQuote={cctpQuote}
+      isFetchingCctpQuote={isFetchingCctpQuote}
+      isPayingCctp={isPayingCctp}
+      cctpStatusLabel={cctpStatusLabel}
+      evmWallets={evmWallets}
+      evmAddress={evmAddress}
+      evmWalletName={evmWalletName}
+      isEvmConnecting={isEvmConnecting}
+      onConnectEvmWallet={(walletId) => {
+        void connectEvmWallet(walletId);
+      }}
+      onPayCctp={() => {
+        void handlePayCctp();
+      }}
       dropdownRef={dropdownRef}
       paymentMethod={paymentMethod}
       onPaymentMethodChange={(method) => void handlePaymentMethodChange(method)}
