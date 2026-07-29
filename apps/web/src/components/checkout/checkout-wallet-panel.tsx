@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@dub/ui";
-import { PenWriting } from "@dub/ui/icons";
+import { LoadingSpinner, PenWriting } from "@dub/ui/icons";
 import type { ReactNode } from "react";
 import { CheckoutPaymentSpinner } from "@/components/checkout/checkout-payment-loading";
 import { formatTokenWithAsset } from "@/lib/format/amount";
@@ -11,6 +11,8 @@ type CheckoutWalletPanelProps = {
   address?: string | null;
   displayAmount: string;
   displayAsset: string;
+  isQuoteReady?: boolean;
+  isFetchingQuote?: boolean;
   privatePaymentOption?: ReactNode;
   preview?: boolean;
   isPaying: boolean;
@@ -29,6 +31,8 @@ export function CheckoutWalletPanel({
   address,
   displayAmount,
   displayAsset,
+  isQuoteReady = true,
+  isFetchingQuote = false,
   privatePaymentOption,
   preview = false,
   isPaying,
@@ -42,7 +46,9 @@ export function CheckoutWalletPanel({
   onPay,
   onRetryConfirm,
 }: CheckoutWalletPanelProps) {
-  const amountLabel = formatTokenWithAsset(displayAmount, displayAsset);
+  const amountLabel = isQuoteReady
+    ? formatTokenWithAsset(displayAmount, displayAsset)
+    : "";
   const isConnected = Boolean(address);
   const actionsDisabled =
     preview || isPaying || isConfirming || isRefreshingRate || isConnecting;
@@ -106,7 +112,14 @@ export function CheckoutWalletPanel({
 
         <div className="min-w-0">
           <p className={labelClassName}>Amount</p>
-          <p className={cn("truncate font-mono", valueClassName)}>{amountLabel}</p>
+          {isFetchingQuote ? (
+            <div className={cn("mt-0.5 flex items-center gap-2", valueClassName)}>
+              <LoadingSpinner className="size-3.5 shrink-0 text-neutral-500" />
+              <span>Fetching quote...</span>
+            </div>
+          ) : isQuoteReady ? (
+            <p className={cn("truncate font-mono", valueClassName)}>{amountLabel}</p>
+          ) : null}
         </div>
       </div>
 
@@ -129,9 +142,9 @@ export function CheckoutWalletPanel({
           <Button
             type="button"
             className={cn("w-full", preview ? "h-8 text-xs rounded-lg" : "h-10")}
-            text={`Pay ${amountLabel}`}
+            text={isQuoteReady ? `Pay ${amountLabel}` : "Pay"}
             loading={isPaying}
-            disabled={payButtonDisabled}
+            disabled={payButtonDisabled || !isQuoteReady}
             onClick={onPay}
           />
         ) : (

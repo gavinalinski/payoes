@@ -17,8 +17,10 @@ import {
   CONFIDENTIAL_PAYER_DESCRIPTION,
   CONFIDENTIAL_PAYER_LABEL,
   formatMerchantSettlementAmount,
+  formatQuotedMerchantSettlementAmount,
   formatPaidAmount,
   getPaymentStatusVariant,
+  hasSettlementFallback,
   isConfidentialPayment,
 } from "./payment-formatters";
 
@@ -192,6 +194,11 @@ export function PaymentDetailsColumn({
                 </span>
                 <span className="text-xs text-neutral-500">
                   Merchant receives: {formatMerchantSettlementAmount(payment)}
+                  {hasSettlementFallback(payment) ? (
+                    <span className="mt-0.5 block text-red-600">
+                      Quoted {formatQuotedMerchantSettlementAmount(payment)}
+                    </span>
+                  ) : null}
                 </span>
                 <CopyText
                   value={payment.id}

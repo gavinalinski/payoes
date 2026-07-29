@@ -168,10 +168,16 @@ export async function GET(
     getCheckoutPaymentLinkContext(payment),
   ]);
 
+  const hasPricing = Boolean(
+    payment.pricingCurrency && payment.pricingAmount,
+  );
+
   return NextResponse.json({
     payment: {
       id: payment.publicId,
-      amount: payment.quotedPaidAmount ?? payment.amount,
+      amount: hasPricing
+        ? (payment.quotedPaidAmount ?? null)
+        : payment.amount,
       ...assets,
       status: payment.status,
       session_error:

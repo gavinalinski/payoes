@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAsyncData } from "@/hooks/use-async-data";
 import type { Organization } from "@/lib/db/schema";
 import type { SettlementConversionRow } from "@/lib/payments/types";
+import { SETTLEMENT_FALLBACK_TYPE_LABEL } from "@/lib/payments/settlement/fallback";
 import { AssetAmountCell } from "@/ui/assets/asset-amount-cell";
 import { getStellarExpertTxUrlIfValid } from "@/lib/stellar/explorer";
 import { SettlementsFilters } from "@/ui/settlements/use-settlement-filters";
@@ -188,7 +189,11 @@ export function SettlementsTable({
         header: "Type",
         minSize: 120,
         cell: ({ row }: { row: Row<SettlementConversionRow> }) =>
-          row.original.converted_on_chain ? "Path payment" : "Direct receive",
+          row.original.settlement_fallback
+            ? SETTLEMENT_FALLBACK_TYPE_LABEL
+            : row.original.converted_on_chain
+              ? "Path payment"
+              : "Direct receive",
       },
       {
         id: "tx",

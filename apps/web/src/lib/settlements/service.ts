@@ -4,6 +4,10 @@ import { invoices, payments, type Organization } from "@/lib/db/schema";
 import { serializePaymentAssets } from "@/lib/assets/serialize";
 import type { SettlementConversionRow } from "@/lib/payments/types";
 import { resolvePaymentSettlementTxHash } from "@/lib/payments/settlement/tx-hash";
+import {
+  isPaidAssetSettlementFallback,
+  resolveSettlementFallback,
+} from "@/lib/payments/settlement/fallback";
 
 export type SettlementSortOrder = "asc" | "desc";
 
@@ -44,6 +48,31 @@ function mapSettlementRow(
 ): SettlementConversionRow {
   const assets = serializePaymentAssets(payment);
   const settlementTxHash = resolvePaymentSettlementTxHash(payment);
+  const settlementFallback = isPaidAssetSettlementFallback({
+    paid_asset: assets.paid_asset,
+    settlement_asset: assets.settlement_asset,
+    status: payment.status,
+    received_amount: payment.receivedAmount,
+    merchant_settlement_amount: payment.merchantSettlementAmount,
+    quoted_settlement_amount: payment.quotedSettlementAmount,
+    platform_fee_amount: payment.platformFeeAmount,
+    metadata: payment.metadata,
+  });
+  const fallback = settlementFallback
+    ? resolveSettlementFallback({
+        paid_asset: assets.paid_asset,
+        settlement_asset: assets.settlement_asset,
+        status: payment.status,
+        received_amount: payment.receivedAmount,
+        merchant_settlement_amount: payment.merchantSettlementAmount,
+        quoted_settlement_amount: payment.quotedSettlementAmount,
+        platform_fee_amount: payment.platformFeeAmount,
+        metadata: payment.metadata,
+      })
+    : null;
+  const merchantSettlementAmount = fallback?.actualMerchantAmount
+    ?? payment.merchantSettlementAmount;
+  const merchantSettlementAsset = fallback?.actualAsset ?? assets.settlement_asset;
 
   return {
     payment_id: payment.publicId,
@@ -52,10 +81,10 @@ function mapSettlementRow(
       : null,
     paid_asset: assets.paid_asset,
     quoted_paid_amount: payment.quotedPaidAmount ?? payment.amount,
-    settlement_asset: assets.settlement_asset,
+    settlement_asset: merchantSettlementAsset,
     quoted_settlement_amount: payment.quotedSettlementAmount ?? payment.amount,
     platform_fee_amount: payment.platformFeeAmount,
-    merchant_settlement_amount: payment.merchantSettlementAmount,
+    merchant_settlement_amount: merchantSettlementAmount,
     pricing_amount: payment.pricingAmount,
     pricing_currency: payment.pricingCurrency,
     quote_rate: payment.quoteRate,
@@ -63,9 +92,11 @@ function mapSettlementRow(
     tx_hash: settlementTxHash,
     confirmed_at: payment.confirmedAt?.toISOString() ?? null,
     converted_on_chain:
+      !settlementFallback &&
       payment.paymentFlow !== "zk_shielded" &&
       payment.paidAsset !== payment.settlementAsset &&
       Boolean(payment.quotedSettlementAmount),
+    settlement_fallback: settlementFallback,
   };
 }
 

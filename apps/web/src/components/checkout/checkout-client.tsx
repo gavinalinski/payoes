@@ -35,6 +35,11 @@ import {
   isCheckoutProcessingStatus,
   isCheckoutSessionExpired,
 } from "@/lib/checkout/payment-state";
+import { assetsMatch } from "@/lib/assets/types";
+import {
+  isCheckoutQuoteReady,
+  resolveCheckoutDisplayAmount,
+} from "@/lib/checkout/quote-validation";
 import {
   executePrivatePayment,
   getPrivatePaymentStatusMessage,
@@ -199,13 +204,24 @@ export function CheckoutClient({
     paymentStatus === "completed" ||
     (paymentStatus != null && isCheckoutProcessingStatus(paymentStatus));
 
+  const serverPaidAssetMatchesSelection =
+    Boolean(
+      data?.payment.paid_asset &&
+        selectedPaidAsset &&
+        assetsMatch(data.payment.paid_asset, selectedPaidAsset),
+    );
+
   const { quote, quoteError, isLoadingQuote, loadQuote } = useCheckoutQuotes({
     paymentId,
     allowedAssets,
     selectedPaidAsset,
     hasPricing,
     disabled: skipQuotes,
-    lockedQuotedPaidAmount: data?.payment.quoted_paid_amount ?? null,
+    pricingAmount: data?.payment.pricing_amount ?? null,
+    pricingCurrency: data?.payment.pricing_currency ?? null,
+    lockedQuotedPaidAmount: serverPaidAssetMatchesSelection
+      ? (data?.payment.quoted_paid_amount ?? null)
+      : null,
   });
 
   useEffect(() => {
@@ -234,8 +250,16 @@ export function CheckoutClient({
     (hasPricing && (!quote || isLoadingQuote || quoteExpired || isRefreshingRate));
 
   const showQuoteAmountLoading = isLoadingQuote && !quote;
-  const showQrLoading = isLoadingQuote && (isRefreshingRate || !quote);
-  const isFetchingQuote = hasPricing && (isLoadingQuote || isRefreshingRate);
+  const isQuoteReady = isCheckoutQuoteReady({
+    hasPricing,
+    selectedPaidAsset,
+    quote,
+    quoteExpired,
+    isLoadingQuote,
+    isRefreshingRate,
+  });
+  const showQrLoading = hasPricing && (!isQuoteReady || isLoadingQuote);
+  const isFetchingQuote = hasPricing && !isQuoteReady;
 
   const refreshCheckout = useCallback(async () => {
     const response = await fetch(`/api/checkout/${paymentId}`);
@@ -508,12 +532,15 @@ export function CheckoutClient({
     return () => clearInterval(interval);
   }, [data?.payment.status, pendingTxHash, recheckCheckoutPayment]);
 
-  const displayAmount = hasPricing
-    ? (data?.payment.quoted_paid_amount ??
-      quote?.paid_amount ??
-      data?.payment.amount ??
-      "0")
-    : (data?.payment.amount ?? "0");
+  const displayAmount =
+    resolveCheckoutDisplayAmount({
+      hasPricing,
+      paymentAmount: data?.payment.amount ?? "0",
+      paymentPaidAsset: data?.payment.paid_asset ?? null,
+      quotedPaidAmount: data?.payment.quoted_paid_amount ?? null,
+      selectedPaidAsset,
+      quote,
+    }) ?? "";
   const displayAsset =
     selectedPaidAsset?.asset_code ??
     data?.payment.paid_asset?.asset_code ??
@@ -793,11 +820,14 @@ export function CheckoutClient({
   const lastAttemptError = data.payment.last_attempt_error;
   const qrDestination =
     data.payment.deposit_address ?? data.payment.receiving_address;
-  const checkoutQrValue = buildCheckoutManualPaymentQrValue({
-    destination: qrDestination,
-    amount: displayAmount,
-    paidAsset: selectedPaidAsset,
-  });
+  const checkoutQrValue =
+    isQuoteReady && displayAmount
+      ? buildCheckoutManualPaymentQrValue({
+          destination: qrDestination,
+          amount: displayAmount,
+          paidAsset: selectedPaidAsset,
+        })
+      : "";
   const settlementLabel = data.payment.settlement_asset.asset_code;
   const isSandbox = data.payment.environment === "sandbox";
   const sourceLabel = getSourceLabel(data.payment.source_type);
@@ -827,6 +857,7 @@ export function CheckoutClient({
       currencyCode={currencyCode}
       hasPricing={hasPricing}
       showQuoteAmountLoading={showQuoteAmountLoading}
+      isQuoteReady={isQuoteReady}
       displayAmount={displayAmount}
       displayAsset={displayAsset}
       quote={quote}

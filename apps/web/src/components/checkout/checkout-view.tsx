@@ -169,7 +169,7 @@ function CheckoutManualPaymentFollowUp({ disabled, isChecking, isRefreshingRate,
       <p className="mt-1">
         Not detected?{" "}
         <button type="button" disabled={actionsDisabled} onClick={() => onMarkPaid?.()} className={cn("font-medium text-neutral-700 underline-offset-2 transition-colors hover:text-neutral-900 hover:underline", actionsDisabled && "cursor-not-allowed opacity-50 hover:no-underline")}>
-          {isChecking ? "Checking..." : "Check again"}
+          {isChecking ? "Checking..." : "Click here"}
         </button>
       </p>
     </div>
@@ -190,6 +190,7 @@ export type CheckoutViewProps = {
   currencyCode: string;
   hasPricing: boolean;
   showQuoteAmountLoading: boolean;
+  isQuoteReady?: boolean;
   displayAmount: string;
   displayAsset: string;
   quote: PaymentQuote | null;
@@ -330,6 +331,7 @@ export function CheckoutView({
   currencyCode,
   hasPricing,
   showQuoteAmountLoading,
+  isQuoteReady = true,
   displayAmount,
   displayAsset,
   quote,
@@ -376,6 +378,8 @@ export function CheckoutView({
   onUsePrivatePaymentChange,
 }: CheckoutViewProps) {
   const lineItems = data.items ?? [];
+  const showPaymentDetails = !hasPricing || isQuoteReady;
+  const showFetchingQuote = hasPricing && !isQuoteReady;
   const privatePaymentAvailable = Boolean(data.shielded?.available);
   const privatePaymentChecked = usePrivatePayment || data.payment.payment_flow === "zk_shielded";
   const privatePaymentLocked = data.payment.payment_flow === "zk_shielded";
@@ -548,7 +552,7 @@ export function CheckoutView({
                                 </div>
                               )}
                               <div className="flex shrink-0 items-center gap-2 pl-2">
-                                {hasPricing && (showQuoteAmountLoading ? <div className="h-4 w-16 animate-pulse rounded bg-neutral-200" /> : quote ? <span className="text-xs font-medium text-neutral-600">{formatTokenWithAsset(displayAmount, displayAsset)}</span> : null)}
+                                {hasPricing && (showQuoteAmountLoading || showFetchingQuote ? <div className="h-4 w-16 animate-pulse rounded bg-neutral-200" /> : quote && showPaymentDetails ? <span className="text-xs font-medium text-neutral-600">{formatTokenWithAsset(displayAmount, displayAsset)}</span> : null)}
                                 <svg className={cn("size-4 text-neutral-400 transition-transform", isAssetDropdownOpen && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                                 </svg>
@@ -597,11 +601,18 @@ export function CheckoutView({
                           <AnimatePresence mode="wait" initial={false}>
                             {paymentMethod === "wallet" ? (
                               <motion.div key="wallet-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition}>
-                                <CheckoutWalletPanel address={address} displayAmount={displayAmount} displayAsset={displayAsset} privatePaymentOption={privatePaymentOption} preview={disabled} isPaying={isPaying} isConfirming={isConfirming} isRefreshingRate={isRefreshingRate} isConnecting={isConnecting} paymentBlocked={paymentBlocked} pendingTxHash={pendingTxHash} confirmExhausted={confirmExhausted} onConnect={onConnectWallet} onPay={onPay} onRetryConfirm={onRetryConfirm} />
+                                <CheckoutWalletPanel address={address} displayAmount={displayAmount} displayAsset={displayAsset} isQuoteReady={isQuoteReady} isFetchingQuote={showFetchingQuote} privatePaymentOption={privatePaymentOption} preview={disabled} isPaying={isPaying} isConfirming={isConfirming} isRefreshingRate={isRefreshingRate} isConnecting={isConnecting} paymentBlocked={paymentBlocked} pendingTxHash={pendingTxHash} confirmExhausted={confirmExhausted} onConnect={onConnectWallet} onPay={onPay} onRetryConfirm={onRetryConfirm} />
                               </motion.div>
                             ) : (
                               <motion.div key="qr-payment" initial={checkoutPanelMotion.initial} animate={checkoutPanelMotion.animate} exit={checkoutPanelMotion.exit} transition={checkoutPaymentViewTransition} className={cn(disabled ? "space-y-4" : "space-y-5")}>
                                 <div className="w-full">{showQrLoading ? <PaymentQrCodeSkeleton size={disabled ? "sm" : "md"} className="w-full" /> : <PaymentQrCode value={checkoutQrValue} size={disabled ? "sm" : "md"} className="w-full" />}</div>
+
+                                {showFetchingQuote ? (
+                                  <div className={cn("flex items-center justify-center gap-2 text-neutral-500", disabled ? "text-xs" : "text-sm")}>
+                                    <LoadingSpinner className="size-4 shrink-0 text-neutral-500" />
+                                    <span>Fetching quote...</span>
+                                  </div>
+                                ) : null}
 
                                 <div className="space-y-3">
                                   <div className="flex items-center justify-between gap-4">
@@ -611,21 +622,25 @@ export function CheckoutView({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-4">
-                                    <div className="min-w-0">
-                                      <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Payment address</p>
-                                      <p className={cn("break-all font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{qrDestination}</p>
-                                    </div>
-                                    <CopyButton value={qrDestination} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
-                                  </div>
+                                  {showPaymentDetails ? (
+                                    <>
+                                      <div className="flex items-center justify-between gap-4">
+                                        <div className="min-w-0">
+                                          <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Payment address</p>
+                                          <p className={cn("break-all font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{qrDestination}</p>
+                                        </div>
+                                        <CopyButton value={qrDestination} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
+                                      </div>
 
-                                  <div className="flex items-center justify-between gap-4">
-                                    <div className="min-w-0">
-                                      <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Amount</p>
-                                      <p className={cn("truncate font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{formatTokenWithAsset(displayAmount, displayAsset)}</p>
-                                    </div>
-                                    <CopyButton value={displayAmount} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
-                                  </div>
+                                      <div className="flex items-center justify-between gap-4">
+                                        <div className="min-w-0">
+                                          <p className={cn("font-medium text-neutral-900", disabled ? "text-[10px]" : "text-sm")}>Amount</p>
+                                          <p className={cn("truncate font-mono text-neutral-500", disabled ? "text-xs" : "text-sm")}>{formatTokenWithAsset(displayAmount, displayAsset)}</p>
+                                        </div>
+                                        <CopyButton value={displayAmount} className={cn("shrink-0", (isRefreshingRate || disabled) && "pointer-events-none opacity-50")} />
+                                      </div>
+                                    </>
+                                  ) : null}
 
                                   <CheckoutManualPaymentFollowUp disabled={disabled} isChecking={isManualChecking} isRefreshingRate={isRefreshingRate} onMarkPaid={onManualPaymentMarkPaid} />
                                 </div>

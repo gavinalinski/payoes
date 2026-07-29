@@ -1,5 +1,10 @@
 import { formatAmountWithUnit } from "@/lib/format/amount";
 import {
+  formatSettlementFallbackNotice,
+  isPaidAssetSettlementFallback,
+  resolveSettlementFallback,
+} from "@/lib/payments/settlement/fallback";
+import {
   formatAssetAmount,
   formatAssetRef,
   type CheckoutSessionRow,
@@ -104,7 +109,63 @@ export function getMerchantSettlementAmount(payment: PaymentRow) {
   return payment.merchant_settlement_amount ?? null;
 }
 
+export function getSettlementFallback(payment: PaymentRow) {
+  return resolveSettlementFallback(payment);
+}
+
+export function formatSettlementFallbackMessage(payment: PaymentRow) {
+  const fallback = resolveSettlementFallback(payment);
+
+  if (!fallback) {
+    return null;
+  }
+
+  return formatSettlementFallbackNotice(fallback);
+}
+
 export function formatMerchantSettlementAmount(payment: PaymentRow) {
+  const display = getMerchantSettlementDisplay(payment);
+
+  if (!display) {
+    return "-";
+  }
+
+  return formatAssetAmount(display.amount, display.asset);
+}
+
+export function getMerchantSettlementDisplay(payment: PaymentRow): {
+  amount: string;
+  asset: PaymentRow["settlement_asset"];
+} | null {
+  const fallback = resolveSettlementFallback(payment);
+
+  if (fallback?.actualMerchantAmount) {
+    return {
+      amount: fallback.actualMerchantAmount,
+      asset: fallback.actualAsset,
+    };
+  }
+
+  if (payment.merchant_settlement_amount) {
+    return {
+      amount: payment.merchant_settlement_amount,
+      asset: payment.settlement_asset,
+    };
+  }
+
+  return null;
+}
+
+export function formatQuotedMerchantSettlementAmount(payment: PaymentRow) {
+  const fallback = resolveSettlementFallback(payment);
+
+  if (fallback?.quotedMerchantAmount) {
+    return formatAssetAmount(
+      fallback.quotedMerchantAmount,
+      fallback.quotedAsset,
+    );
+  }
+
   if (payment.merchant_settlement_amount) {
     return formatAssetAmount(
       payment.merchant_settlement_amount,
@@ -115,6 +176,10 @@ export function formatMerchantSettlementAmount(payment: PaymentRow) {
   return "-";
 }
 
+export function hasSettlementFallback(payment: PaymentRow) {
+  return isPaidAssetSettlementFallback(payment);
+}
+
 export function formatPlatformFeeAmount(payment: PaymentRow) {
   const fee = payment.platform_fee_amount;
 
@@ -122,7 +187,11 @@ export function formatPlatformFeeAmount(payment: PaymentRow) {
     return "-";
   }
 
-  return formatAssetAmount(fee, payment.settlement_asset);
+  const asset = hasSettlementFallback(payment)
+    ? (payment.paid_asset ?? payment.settlement_asset)
+    : payment.settlement_asset;
+
+  return formatAssetAmount(fee, asset);
 }
 
 export function formatGrossSettlementAmount(payment: PaymentRow) {

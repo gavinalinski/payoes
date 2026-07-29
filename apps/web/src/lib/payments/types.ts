@@ -33,6 +33,7 @@ export type PaymentRow = {
   confirmed_at: string | null;
   expires_at: string | null;
   created_at: string;
+  metadata?: Record<string, string> | null;
 };
 
 export type SettlementConversionRow = {
@@ -51,6 +52,7 @@ export type SettlementConversionRow = {
   tx_hash: string | null;
   confirmed_at: string | null;
   converted_on_chain: boolean;
+  settlement_fallback: boolean;
 };
 
 export type CheckoutSessionRow = {

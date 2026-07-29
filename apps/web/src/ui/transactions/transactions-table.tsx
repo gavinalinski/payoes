@@ -11,6 +11,7 @@ import { PaidAmountCell } from "@/ui/payments/paid-amount-cell";
 import {
   CONFIDENTIAL_PAYER_DESCRIPTION,
   formatPayerDisplay,
+  getMerchantSettlementDisplay,
   isConfidentialPayment,
 } from "@/ui/payments/payment-formatters";
 import { getStellarExpertTxUrlIfValid } from "@/lib/stellar/explorer";
@@ -159,15 +160,20 @@ export function TransactionsTable({
         id: "settlement",
         header: "Merchant receives",
         minSize: 120,
-        cell: ({ row }: { row: Row<PaymentRow> }) =>
-          row.original.merchant_settlement_amount ? (
+        cell: ({ row }: { row: Row<PaymentRow> }) => {
+          const settlement = getMerchantSettlementDisplay(row.original);
+
+          if (!settlement) {
+            return "-";
+          }
+
+          return (
             <AssetAmountCell
-              amount={row.original.merchant_settlement_amount}
-              asset={row.original.settlement_asset}
+              amount={settlement.amount}
+              asset={settlement.asset}
             />
-          ) : (
-            "-"
-          ),
+          );
+        },
       },
       {
         id: "pricing",

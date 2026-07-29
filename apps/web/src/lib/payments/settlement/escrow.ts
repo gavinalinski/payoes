@@ -7,6 +7,7 @@ import {
   calculateMerchantSettlementAmount,
 } from "@/constants/payments/defaults";
 import { resolvePaidAssetFallbackSettlementAmounts } from "@/lib/payments/settlement/amounts";
+import { buildPaidAssetFallbackMetadata } from "@/lib/payments/settlement/fallback";
 import { db } from "@/lib/db";
 import { payments, type Payment } from "@/lib/db/schema";
 import {
@@ -550,8 +551,13 @@ async function finalizeSuccessfulEscrowSettlement(input: {
   payerAddress: string;
   receivedAsset: AllowedAsset;
   settlement: EscrowSettlementResult;
+  paidAssetFallback?: {
+    reason: string;
+    receivedAmount: string;
+  };
 }) {
-  const { settling, payerAddress, receivedAsset, settlement } = input;
+  const { settling, payerAddress, receivedAsset, settlement, paidAssetFallback } =
+    input;
 
   const completed =
     settling.status === "completed"
@@ -568,9 +574,34 @@ async function finalizeSuccessfulEscrowSettlement(input: {
           { suppressWebhook: true },
         );
 
+  const fallbackAmounts = paidAssetFallback
+    ? resolvePaidAssetFallbackSettlementAmounts(paidAssetFallback.receivedAmount)
+    : null;
+  const quotedMerchantSettlementAmount =
+    settling.merchantSettlementAmount ??
+    calculateMerchantSettlementAmount(
+      settling.quotedSettlementAmount ?? settling.amount,
+    );
+
   const finalized = await patchPayment(completed, {
     settlementTxHash: settlement.result.hash,
     txHash: settlement.result.hash,
+    ...(fallbackAmounts
+      ? {
+          merchantSettlementAmount: fallbackAmounts.merchantNet,
+          platformFeeAmount: fallbackAmounts.platformFee,
+          metadata: {
+            ...(settling.metadata ?? {}),
+            ...buildPaidAssetFallbackMetadata({
+              reason: paidAssetFallback!.reason,
+              quotedSettlementAmount: settling.quotedSettlementAmount,
+              quotedMerchantSettlementAmount,
+              quotedSettlementAsset: settling.settlementAsset,
+              receivedAmount: paidAssetFallback!.receivedAmount,
+            }),
+          },
+        }
+      : {}),
   });
 
   await syncEscrowContractSettlement(
@@ -795,6 +826,9 @@ export async function processEscrowSettlement(payment: Payment) {
           receivedAmount,
         });
       } catch (crossError) {
+        const fallbackReason =
+          crossError instanceof Error ? crossError.message : String(crossError);
+
         console.warn(
           "Cross-asset escrow settlement failed; falling back to paid asset:",
           crossError,
@@ -804,6 +838,17 @@ export async function processEscrowSettlement(payment: Payment) {
           escrow,
           receivedAsset,
           receivedAmount,
+        });
+
+        return finalizeSuccessfulEscrowSettlement({
+          settling,
+          payerAddress,
+          receivedAsset,
+          settlement,
+          paidAssetFallback: {
+            reason: fallbackReason,
+            receivedAmount,
+          },
         });
       }
 

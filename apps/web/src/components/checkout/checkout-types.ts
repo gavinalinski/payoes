@@ -27,7 +27,7 @@ export type AssetBalances = Record<string, string | null>;
 export type CheckoutData = {
   payment: {
     id: string;
-    amount: string;
+    amount: string | null;
     settlement_asset: AllowedAsset;
     allowed_assets: AllowedAsset[];
     paid_asset: AllowedAsset | null;

@@ -5,6 +5,10 @@ import type {
   AllowedAsset,
   PaymentQuote,
 } from "@/components/checkout/checkout-types";
+import {
+  isQuoteStillValid,
+  validatePaymentQuote,
+} from "@/lib/checkout/quote-validation";
 
 function assetKey(asset: AllowedAsset) {
   return `${asset.asset_code}:${asset.issuer_address ?? ""}`;
@@ -12,10 +16,6 @@ function assetKey(asset: AllowedAsset) {
 
 function getQuoteStorageKey(paymentId: string, asset: AllowedAsset) {
   return `payoes:quote:${paymentId}:${asset.asset_code}:${asset.issuer_address ?? ""}`;
-}
-
-function isQuoteStillValid(quote: PaymentQuote) {
-  return new Date(quote.expires_at).getTime() > Date.now() + 1500;
 }
 
 function readQuoteFromStorage(
@@ -60,6 +60,8 @@ type UseCheckoutQuotesOptions = {
   selectedPaidAsset: AllowedAsset | null;
   hasPricing: boolean;
   disabled?: boolean;
+  pricingAmount?: string | null;
+  pricingCurrency?: string | null;
   /** Server-locked quote amount; stale client cache is ignored when it differs. */
   lockedQuotedPaidAmount?: string | null;
 };
@@ -70,6 +72,8 @@ export function useCheckoutQuotes({
   selectedPaidAsset,
   hasPricing,
   disabled = false,
+  pricingAmount = null,
+  pricingCurrency = null,
   lockedQuotedPaidAmount = null,
 }: UseCheckoutQuotesOptions) {
   const [quotesByAssetKey, setQuotesByAssetKey] = useState<
@@ -124,6 +128,10 @@ export function useCheckoutQuotes({
 
   const fetchQuoteForAsset = useCallback(
     async (asset: AllowedAsset): Promise<PaymentQuote> => {
+      if (!pricingAmount || !pricingCurrency) {
+        throw new Error("Payment pricing is unavailable");
+      }
+
       const params = new URLSearchParams({
         paid_asset_code: asset.asset_code,
       });
@@ -143,9 +151,15 @@ export function useCheckoutQuotes({
         throw new Error(quoteData.error ?? "Unable to load payment quote");
       }
 
+      validatePaymentQuote(quoteData, {
+        pricingAmount,
+        pricingCurrency,
+        paidAsset: asset,
+      });
+
       return quoteData;
     },
-    [paymentId],
+    [paymentId, pricingAmount, pricingCurrency],
   );
 
   const refreshQuoteForAsset = useCallback(
