@@ -1,8 +1,8 @@
 name: payoes-prod
 
-# Production compose for VPS deploy via Docker Hub images.
+# Production compose for self-hosted runner deploy via Docker Hub images.
 # Set DOCKER_IMAGE (e.g. username/payoes) and IMAGE_TAG in .env or shell.
-# Build happens in GitHub Actions — not on the VPS.
+# Build happens in GitHub Actions — deploy runs on the self-hosted runner.
 
 services:
   postgres:

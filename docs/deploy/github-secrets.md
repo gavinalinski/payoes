@@ -1,32 +1,32 @@
-# GitHub Actions secrets checklist (SSH + Docker Hub deploy)
+# GitHub Actions secrets (Docker Hub + self-hosted deploy)
 
-Repo admins must configure these under **Settings → Secrets and variables → Actions → Secrets**.
+Configure under **Settings → Secrets and variables → Actions → Secrets**.
 
 ## Required secrets
 
 | Secret | Description | How to obtain |
 |--------|-------------|---------------|
 | `DOCKERHUB_USERNAME` | Docker Hub username that owns the `payoes` image repo | Docker Hub account settings |
-| `DOCKERHUB_TOKEN` | Docker Hub access token with **Read, Write, Delete** (CI push) | Docker Hub → Account Settings → Security → Access Tokens |
-| `VPS_HOST` | VPS IP address or hostname | Your VPS provider |
-| `VPS_USER` | SSH user for deploy (e.g. `deploy`) | Created on VPS |
-| `VPS_SSH_KEY` | Private OpenSSH key (full PEM/OpenSSH format) | `ssh-keygen`; public half goes to VPS `authorized_keys` |
+| `DOCKERHUB_TOKEN` | Docker Hub access token with **Read, Write, Delete** | Docker Hub → Account Settings → Security → Access Tokens |
 
-## Optional secrets
+## No longer used
 
-| Secret | Description | Default |
-|--------|-------------|---------|
-| `VPS_PORT` | SSH port | `22` |
+| Secret | Reason |
+|--------|--------|
+| `VPS_HOST` | Deploy uses self-hosted runner — no SSH from GitHub |
+| `VPS_USER` | Same |
+| `VPS_SSH_KEY` | Same |
+| `VPS_PORT` | Same |
+| `GHCR_READ_TOKEN` | Replaced by Docker Hub |
 
 ## Setup order
 
 1. Create private Docker Hub repo `payoes`.
-2. Generate `DOCKERHUB_TOKEN` and add `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` to GitHub.
-3. Prepare VPS: `/opt/payoes/.env` (copy from `.env.example`, including all `NEXT_PUBLIC_*` URLs), `docker login`, SSH public key.
-4. Add `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (and `VPS_PORT` if not 22).
-5. Run **Actions → Deploy → Run workflow** to verify end-to-end.
+2. Add `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to GitHub Secrets.
+3. Prepare server: `/opt/payoes/.env`, `docker login`, install self-hosted runner with label `payoes-prod`.
+4. Run **Actions → Deploy → Run workflow** to verify end-to-end.
 
 ## Token scope notes
 
-- **CI (`DOCKERHUB_TOKEN`):** needs write access to push `web-*` and `migrate-*` tags.
-- **VPS (`docker login`):** a separate read-only token is sufficient for `docker pull` on the server.
+- **Build job (GitHub cloud):** token needs write access to push `web-*` and `migrate-*` tags.
+- **Deploy job (self-hosted runner):** same secrets used for `docker pull` if the server is not already logged in via `docker login`.

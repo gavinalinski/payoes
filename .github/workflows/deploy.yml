@@ -11,11 +11,6 @@ on:
         description: "IMAGE_TAG override (default: sha of current commit)"
         required: false
         type: string
-      debug_only:
-        description: "SSH diagnostics only — skip rsync and deploy"
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: production-deploy
@@ -89,9 +84,9 @@ jobs:
           cache-to: type=gha,mode=max,scope=payoes-migrate
 
   deploy:
-    name: Deploy to VPS
+    name: Deploy production
     needs: build-and-push
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, payoes-prod]
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
 
     steps:
@@ -109,41 +104,19 @@ jobs:
             echo "value=sha-${{ env.HEAD_SHA }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: SSH connectivity test
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 2222 }}
-          script: echo "SSH connectivity OK"
-
-      - name: Copy deploy files to VPS
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.debug_only != true }}
-        uses: appleboy/scp-action@v1.0.0
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 2222 }}
-          source: docker-compose.prod.yml,scripts/deploy/vps-deploy.sh
-          target: ${{ env.DEPLOY_DIR }}
-
-      - name: Deploy on VPS
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.debug_only != true }}
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Deploy
+        timeout-minutes: 20
         env:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 2222 }}
-          envs: IMAGE_TAG
-          script: |
-            set -euxo pipefail
-            cd ${{ env.DEPLOY_DIR }}
-            install -m 0755 scripts/deploy/vps-deploy.sh ./vps-deploy.sh
-            rm -rf scripts
-            export IMAGE_TAG
-            ./vps-deploy.sh deploy
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          install -d -m 0755 "${DEPLOY_DIR}"
+          install -m 0644 docker-compose.prod.yml "${DEPLOY_DIR}/docker-compose.prod.yml"
+          install -m 0755 scripts/deploy/deploy.sh "${DEPLOY_DIR}/deploy.sh"
+
+          cd "${DEPLOY_DIR}"
+          export IMAGE_TAG
+          ./deploy.sh deploy

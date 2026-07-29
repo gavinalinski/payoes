@@ -26,12 +26,12 @@ die() {
 
 usage() {
   cat <<'EOF'
-VPS deploy helper for Payoes production (Docker Hub images).
+Production deploy helper for Payoes (Docker Hub images).
 
 Usage:
-  ./vps-deploy.sh deploy
-  ./vps-deploy.sh rollback [IMAGE_TAG]
-  ./vps-deploy.sh status
+  ./deploy.sh deploy
+  ./deploy.sh rollback [IMAGE_TAG]
+  ./deploy.sh status
 
 Environment:
   IMAGE_TAG          Tag suffix (e.g. sha-<commit> or main) — compose adds web-/migrate- prefix
@@ -42,8 +42,8 @@ Environment:
   DOCKERHUB_TOKEN    Optional — run docker login before pull if credentials not cached
 
 Examples:
-  IMAGE_TAG=sha-abc123 ./vps-deploy.sh deploy
-  ./vps-deploy.sh rollback sha-previous-commit
+  IMAGE_TAG=sha-abc123 ./deploy.sh deploy
+  ./deploy.sh rollback sha-previous-commit
 EOF
 }
 
