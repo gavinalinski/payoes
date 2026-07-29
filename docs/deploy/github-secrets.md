@@ -9,7 +9,13 @@ Configure under **Settings → Secrets and variables → Actions → Secrets**.
 | `DOCKERHUB_USERNAME` | Docker Hub username that owns the `payoes` image repo | Docker Hub account settings |
 | `DOCKERHUB_TOKEN` | Docker Hub access token with **Read, Write, Delete** | Docker Hub → Account Settings → Security → Access Tokens |
 
-## No longer used
+## Optional variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PRODUCTION_URL` | Live site URL shown on GitHub **Environments → production** | Read from `NEXT_PUBLIC_APP_URL` in `/opt/payoes/.env`, else `https://payoes.com` |
+
+Set under **Settings → Secrets and variables → Actions → Variables** if you want the GitHub deployment link without relying on server `.env`.
 
 | Secret | Reason |
 |--------|--------|

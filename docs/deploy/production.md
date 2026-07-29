@@ -125,6 +125,20 @@ See [github-secrets.md](./github-secrets.md). Only **Docker Hub** secrets are re
 | `DOCKERHUB_USERNAME` | Build (push) + deploy (pull)     |
 | `DOCKERHUB_TOKEN`    | Build (push) + deploy (pull)     |
 
+### GitHub environment: `production`
+
+The deploy job uses `environment: production` so deployments appear under **Environments** in GitHub (with link to the live site).
+
+**Deployment URL** (first match wins):
+
+1. Repository variable `PRODUCTION_URL` (optional override in GitHub)
+2. `NEXT_PUBLIC_APP_URL` from `/opt/payoes/.env` on the server (read by the self-hosted runner)
+3. Fallback: `https://payoes.com`
+
+To set the URL via GitHub only: **Settings → Secrets and variables → Actions → Variables** → add `PRODUCTION_URL=https://payoes.com`.
+
+To set via server env: add `NEXT_PUBLIC_APP_URL=https://payoes.com` to `/opt/payoes/.env` (also used by the app at runtime).
+
 ---
 
 ## Deploy flow

@@ -88,6 +88,9 @@ jobs:
     needs: build-and-push
     runs-on: [self-hosted, payoes-prod]
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
 
     steps:
       - name: Checkout
@@ -105,13 +108,31 @@ jobs:
           fi
 
       - name: Deploy
+        id: deploy
         timeout-minutes: 20
         env:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
           set -euo pipefail
+
+          resolve_production_url() {
+            if [[ -n "${PRODUCTION_URL:-}" ]]; then
+              echo "${PRODUCTION_URL}"
+              return
+            fi
+            if [[ -f "${DEPLOY_DIR}/.env" ]]; then
+              local from_env
+              from_env="$(grep -E '^NEXT_PUBLIC_APP_URL=' "${DEPLOY_DIR}/.env" | tail -1 | cut -d= -f2- | tr -d ' "' || true)"
+              if [[ -n "${from_env}" ]]; then
+                echo "${from_env}"
+                return
+              fi
+            fi
+            echo "https://payoes.com"
+          }
 
           install -d -m 0755 "${DEPLOY_DIR}"
           install -m 0644 docker-compose.prod.yml "${DEPLOY_DIR}/docker-compose.prod.yml"
@@ -120,3 +141,8 @@ jobs:
           cd "${DEPLOY_DIR}"
           export IMAGE_TAG
           ./deploy.sh deploy
+
+          url="$(resolve_production_url)"
+          url="${url%/}"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+          echo "==> Production deployment URL: ${url}"
