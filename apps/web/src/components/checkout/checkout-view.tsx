@@ -11,6 +11,7 @@ import { CheckoutWalletPanel } from "@/components/checkout/checkout-wallet-panel
 import { CheckoutSandboxBanner } from "@/components/checkout/checkout-sandbox-banner";
 import { CheckoutAlertBanner } from "@/components/checkout/checkout-error-banner";
 import { getCheckoutSessionExpiredMessage } from "@/lib/checkout/payment-state";
+import { sanitizeCheckoutErrorMessage } from "@/lib/checkout/error-messages";
 import { CheckoutOrderSummary } from "@/components/checkout/checkout-order-summary";
 import { formatTokenWithAsset } from "@/lib/format/amount";
 import { hasCustomerCollection, type PaymentLinkCustomerInput } from "@/lib/payment-links/types";
@@ -266,7 +267,14 @@ function getCheckoutErrorMessage(input: { isSessionExpired: boolean; sessionErro
     return null;
   }
 
-  return input.error ?? input.depositTrustlineError ?? (!input.isRefreshingRate ? input.quoteError : null) ?? input.networkError ?? input.connectError ?? null;
+  return sanitizeCheckoutErrorMessage(
+    input.error ??
+      input.depositTrustlineError ??
+      (!input.isRefreshingRate ? input.quoteError : null) ??
+      input.networkError ??
+      input.connectError ??
+      null,
+  );
 }
 
 type CheckoutAlert = {
@@ -318,11 +326,16 @@ function getCheckoutAlert(input: { disabled?: boolean; isCompleted?: boolean; is
   }
 
   if (input.isPaymentPanel && input.lastAttemptError) {
-    return {
-      type: "error",
-      message: input.lastAttemptError.includes("You can pay again") ? input.lastAttemptError : `${input.lastAttemptError} You can pay again below using the same payment link.`,
-      key: `last-attempt:${input.lastAttemptError}`,
-    };
+    const lastAttemptMessage = sanitizeCheckoutErrorMessage(input.lastAttemptError);
+    if (lastAttemptMessage) {
+      return {
+        type: "error",
+        message: lastAttemptMessage.includes("You can pay again")
+          ? lastAttemptMessage
+          : `${lastAttemptMessage} You can pay again below using the same payment link.`,
+        key: `last-attempt:${lastAttemptMessage}`,
+      };
+    }
   }
 
   if (input.isPaymentPanel && input.paymentStatusInfo) {
@@ -500,7 +513,7 @@ export function CheckoutView({
 
   return (
     <div className={cn("relative bg-white text-left flex flex-col flex-1 @container", disabled ? "min-h-0 h-full" : embedded ? "h-dvh min-h-0 max-h-dvh overflow-hidden" : "min-h-svh", showCheckoutAlertBanner && !embedded && !disabled && "pb-16")}>
-      <div className={cn("relative z-10 flex flex-col flex-1 min-h-0", disabled ? "h-full" : embedded ? "h-full overflow-hidden" : "min-h-svh lg:min-h-0")}>
+      <div className={cn("relative flex flex-col flex-1 min-h-0", disabled ? "h-full" : embedded ? "h-full overflow-hidden" : "min-h-svh lg:min-h-0")}>
         {/* Hide sandbox banner when in preview (disabled) */}
         {isSandbox && !disabled ? <CheckoutSandboxBanner /> : null}
 

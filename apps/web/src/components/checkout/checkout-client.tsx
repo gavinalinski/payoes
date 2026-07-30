@@ -16,6 +16,7 @@ import { formatAmountWithUnit, formatTokenWithAsset } from "@/lib/format/amount"
 import type { CheckoutLineItem } from "@/lib/checkout/line-items";
 import { getHorizonUrl, getNetworkPassphrase } from "@/lib/stellar/network";
 import { formatHorizonSubmitError } from "@/lib/stellar/errors";
+import { sanitizeCheckoutErrorMessage } from "@/lib/checkout/error-messages";
 import type { Organization } from "@/lib/db/schema";
 import { cn } from "@dub/utils";
 
@@ -106,7 +107,10 @@ export function CheckoutClient({
   embedded?: boolean;
 }) {
   const [data, setData] = useState<CheckoutData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
+  const setError = useCallback((message: string | null) => {
+    setErrorState(sanitizeCheckoutErrorMessage(message));
+  }, []);
   const [isPaying, setIsPaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [usePrivatePayment, setUsePrivatePayment] = useState(false);

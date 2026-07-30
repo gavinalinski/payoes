@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check2, PenWriting } from "@dub/ui/icons";
 import { cn } from "@dub/utils";
@@ -25,11 +26,40 @@ export function CheckoutNetworkSelector({
   onOpenChange: (open: boolean) => void;
   onNetworkChange: (network: CctpChainId) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const selected = getCctpChainConfig(selectedNetwork);
   const options = getCheckoutCctpChains();
 
+  useEffect(() => {
+    if (!isOpen || preview) {
+      return;
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      if (rootRef.current?.contains(event.target as Node)) {
+        return;
+      }
+
+      onOpenChange(false);
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onOpenChange(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onOpenChange, preview]);
+
   return (
-    <div className="relative flex items-center justify-between gap-4">
+    <div ref={rootRef} className="relative flex items-center justify-between gap-4">
       <div className="min-w-0">
         <p className={cn("font-medium text-neutral-900", preview ? "text-[10px]" : "text-sm")}>
           Network
@@ -57,7 +87,7 @@ export function CheckoutNetworkSelector({
         </button>
       ) : null}
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {isOpen ? (
           <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
