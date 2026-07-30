@@ -17,6 +17,7 @@ import { hasCustomerCollection, type PaymentLinkCustomerInput } from "@/lib/paym
 import { getPaymentLinkCustomerInputError } from "@/lib/payment-links/validate-customer-input";
 import { CheckoutAdditionalInfoFields } from "@/components/checkout/checkout-additional-info-fields";
 import { CheckoutPaymentWaitingBanner, getCheckoutPaymentWaitingVariant } from "@/components/checkout/checkout-payment-loading";
+import { CheckoutPaymentSuccessIndicator } from "@/components/checkout/checkout-payment-success";
 import { CheckoutNetworkSelector } from "@/components/checkout/checkout-network-selector";
 import { CheckoutCctpWalletPanel } from "@/components/checkout/checkout-cctp-wallet-panel";
 import { getDocsUrl } from "@/lib/docs/url";
@@ -510,8 +511,8 @@ export function CheckoutView({
           <div className={cn("relative flex min-h-0 flex-1 flex-col bg-white", whenDesktop(embedded, "@lg:sticky @lg:top-0 @lg:max-h-svh @lg:overflow-y-hidden"))}>
             <div className={cn(paymentPanelContentWidth, "shrink-0", paymentPanelPaddingX, disabled ? "pt-4" : cn("pt-5", whenDesktop(embedded, "@lg:pt-8")))}>
               <div className="flex items-start justify-between gap-3">
-                <h2 className={cn("font-semibold text-neutral-900", disabled ? "text-sm" : "text-base")}>{isDetailsPanel ? "Your details" : "Payment"}</h2>
-                {isPaymentPanel && (hasPricing || disabled) && countdown ? (
+                <h2 className={cn("font-semibold text-neutral-900", disabled ? "text-sm" : "text-base")}>{isCompleted ? "Payment" : isDetailsPanel ? "Your details" : "Payment"}</h2>
+                {isPaymentPanel && !isCompleted && (hasPricing || disabled) && countdown ? (
                   <div className="shrink-0">
                     <RateLockCountdown countdown={countdown} isRefreshingRate={isRefreshingRate} />
                   </div>
@@ -538,7 +539,9 @@ export function CheckoutView({
 
             <div className={cn("min-h-0 flex-1 overflow-y-auto", disabled ? "space-y-4" : "space-y-5")}>
               <div className={cn(paymentPanelContentWidth, "pt-4 pb-2", paymentPanelPaddingX)}>
-                {isDetailsPanel ? (
+                {isCompleted ? (
+                  <CheckoutPaymentSuccessIndicator title="Payment successful" description="Your payment has been confirmed. You can close this page." />
+                ) : isDetailsPanel ? (
                   <div className={disabled ? "space-y-4" : "space-y-5"}>
                     <CheckoutAdditionalInfoFields
                       collection={data.customer_collection!}
@@ -554,16 +557,8 @@ export function CheckoutView({
                   </div>
                 ) : null}
 
-                {isPaymentPanel ? (
-                  isCompleted ? (
-                    <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-800">
-                      <Check2 className="mt-0.5 size-4 shrink-0" />
-                      <div>
-                        <p className="font-medium">Payment completed</p>
-                        <p className="mt-1 text-emerald-700">Your payment was submitted successfully.</p>
-                      </div>
-                    </div>
-                  ) : paymentWaitingVariant ? (
+                {isPaymentPanel && !isCompleted ? (
+                  paymentWaitingVariant ? (
                     <CheckoutPaymentWaitingBanner variant={paymentWaitingVariant} />
                   ) : isSessionExpired ? (
                     <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-4 text-sm text-neutral-600">

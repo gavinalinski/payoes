@@ -13,7 +13,8 @@
     "db:studio": "drizzle-kit studio",
     "test:zk": "tsx --test src/lib/zk/shielded.test.ts src/lib/zk/shielded.e2e.test.ts",
     "test:settlement": "tsx --test src/lib/payments/settlement/*.test.ts",
-    "diagnose:settlement": "tsx scripts/diagnose-cross-asset-settlement.ts"
+    "diagnose:settlement": "tsx scripts/diagnose-cross-asset-settlement.ts",
+    "db:seed-demo": "tsx scripts/seed-marketing-demo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1080.0",

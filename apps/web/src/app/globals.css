@@ -190,6 +190,18 @@ body {
   --swk-primary: var(--primary) !important;
   --swk-primary-foreground: var(--primary-foreground) !important;
   --swk-border: rgba(0, 0, 0, 0.15) !important;
+  /*
+   * Radix modal dialogs set body { pointer-events: none } while open.
+   * Wallet Kit mounts on body and inherits that, so clicks pass through to
+   * the app modal underneath. Re-enable interaction on the kit overlay.
+   */
+  pointer-events: auto !important;
+  z-index: 9999 !important;
+}
+
+body > div:has(.stellar-wallets-kit) {
+  pointer-events: auto !important;
+  z-index: 9999 !important;
 }
 
 /* Primary buttons: runtime imports @dub/ui from dist */
