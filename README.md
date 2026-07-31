@@ -193,6 +193,104 @@ Hosted checkout connects to the Stellar wallet ecosystem through [**Stellar Wall
 
 Merchants connect a **settlement wallet** (for example via Freighter) during onboarding to receive funds.
 
+### Private Payments (ZK Shielded)
+
+Payoes supports an optional **zk_shielded** checkout flow. Customers deposit the exact invoice amount into a Soroban shielded pool, then Payoes withdraws to the merchant with a Groth16 zero-knowledge proof that breaks the on-chain link between depositor and payee.
+
+**Customer flow**
+
+1. Open hosted checkout from a payment link, invoice, or API payment.
+2. In the **Connect Wallet** tab, enable **Pay privately** (when available).
+3. Connect a Stellar wallet and click **Pay**.
+4. Sign the shielded pool deposit, then Payoes generates the withdraw proof and settles to the merchant.
+
+If the customer does not opt in, checkout uses the normal public escrow flow. Private payment is not available when paying from a cross-chain (CCTP) source network.
+
+**Privacy model**
+
+| Visible on-chain | Hidden |
+| --- | --- |
+| Exact withdraw amount | Which deposit funded the payment |
+| Merchant settlement address | Customer wallet at settlement |
+| Pool deposit transaction (customer wallet visible on deposit) | Link between deposit and merchant payment |
+
+Because the withdraw amount is exact and public, unique invoice amounts can leak metadata through timing analysis. Payoes does not store `payerAddress` for `zk_shielded` payments.
+
+**Merchant and operator requirements**
+
+| Requirement | Sandbox (Testnet) | Production (Mainnet) |
+| --- | --- | --- |
+| Shielded pool contract deployed | Yes | Yes |
+| Merchant KYB | No | Yes (`verification_status = verified`) |
+| Escrow payment flow | Yes | Yes |
+
+Private payments appear at checkout automatically when the shielded pool is configured for the organization's environment. Operators deploy the pool from [`contracts/shielded-pool/`](contracts/shielded-pool/) and set verifying keys:
+
+```bash
+./scripts/sync-zk-artifacts.sh
+npm run soroban:deploy-shielded-pool
+```
+
+Set these keys in `.env.local` (see [`.env.example`](.env.example)):
+
+| Variable | Purpose |
+| --- | --- |
+| `SOROBAN_TESTNET_SHIELDED_POOL_CONTRACT_ID` / `SOROBAN_MAINNET_SHIELDED_POOL_CONTRACT_ID` | Deployed shielded pool contract ID |
+| `SOROBAN_TESTNET_RPC_URL` / `SOROBAN_MAINNET_RPC_URL` | Soroban RPC for pool reads and submissions |
+| `STELLAR_TESTNET_OPERATOR_SECRET` / `STELLAR_MAINNET_OPERATOR_SECRET` | Operator account that authorizes pool transactions |
+
+Full setup, circuit sources, and architecture notes: [Private payments guide](apps/docs/guides/private-payments.mdx) and [`contracts/README.md`](contracts/README.md).
+
+### Cross-Chain USDC (Circle CCTP v2 on Stellar)
+
+Payoes lets customers pay USDC invoices from EVM chains using [Circle CCTP v2](https://developers.circle.com/cctp), with Stellar as the destination (CCTP domain `27`). USDC is burned on the source chain, attested by Circle Iris, minted on Stellar through a forwarder contract, then settled through the normal Soroban escrow flow.
+
+**Customer flow**
+
+1. Open hosted checkout and select **USDC** as the paid asset.
+2. In the **Connect Wallet** tab, open the network selector and choose a source chain (for example Base, Ethereum, Arbitrum, Polygon, or Optimism).
+3. Connect an EVM wallet (browser extension) on the matching network.
+4. Review the bridge quote (payment amount, fees, total burn amount) and click **Pay**.
+5. Approve USDC spend and confirm the CCTP burn transaction in the wallet.
+6. Payoes polls Circle for attestation, relays the mint on Stellar, and completes escrow settlement.
+
+Stellar-native USDC payments use the regular Stellar wallet flow; CCTP applies only when the customer selects a non-Stellar source network.
+
+**Supported checkout chains**
+
+Chains exposed in the checkout network selector (see [`apps/web/src/lib/cctp/chain-registry.ts`](apps/web/src/lib/cctp/chain-registry.ts)):
+
+| Chain | Sandbox network | Mainnet network | Fast transfer |
+| --- | --- | --- | --- |
+| Base | Base Sepolia | Base | Yes |
+| Ethereum | Sepolia | Ethereum | Yes |
+| Arbitrum | Arbitrum Sepolia | Arbitrum | Yes |
+| Polygon | Polygon Amoy | Polygon | No |
+| Optimism | OP Sepolia | OP Mainnet | Yes |
+
+Sandbox organizations use testnet EVM chains and Circle Iris sandbox; production organizations use mainnet chains and production Iris. Chain registry entries include RPC URLs, USDC contract addresses, and Token Messenger contracts for each environment.
+
+**Fee structure**
+
+Quotes combine Circle protocol fees and a Payoes bridge service fee:
+
+| Component | When it applies | Notes |
+| --- | --- | --- |
+| CCTP protocol fee | Fast transfer on supported chains | Fetched from Circle Iris; quoted with a 20% buffer |
+| Payoes bridge fee | All cross-chain USDC checkouts | `CCTP_SERVICE_FEE_USDC` (default `0.05` USDC), retained by the operator to cover relayer cost |
+| Standard transfer | Chains without fast transfer, or when fast is unavailable | Protocol fee is `0`; only the bridge fee applies |
+
+The checkout panel shows **Amount**, **Fee**, and **Total** (total USDC burned on the source chain).
+
+**Merchant and configuration requirements**
+
+- Payment must allow **USDC** and use the **escrow** flow (`payment_flow: escrow`).
+- No extra merchant dashboard setup; settlement follows the same escrow path after Stellar mint.
+- Operators need a funded Stellar operator account (`STELLAR_TESTNET_OPERATOR_SECRET` or `STELLAR_MAINNET_OPERATOR_SECRET`) to submit the `mint_and_forward` relay transaction.
+- Optional: set `CCTP_SERVICE_FEE_USDC` in `.env.local` (see [`.env.example`](.env.example)) to adjust the bridge fee.
+
+CCTP implementation lives under [`apps/web/src/lib/cctp/`](apps/web/src/lib/cctp/) (chain registry, fee quotes, EVM adapters, Iris client, Stellar relayer).
+
 ---
 
 ## Resources
