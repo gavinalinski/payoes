@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { AllowedAsset } from "@/lib/assets/types";
 import { resolvePaymentForHostedCheckout } from "@/lib/checkout-sessions/service";
-import {
-  ensurePayablePayment,
-  refreshPaymentQuote,
-} from "@/lib/payments/quote-service";
+import { ensurePayablePayment, refreshPaymentQuote } from "@/lib/payments/quote-service";
 import { getEscrowDepositTrustlineError, syncEscrowOperatorTrustlines } from "@/lib/stellar/escrow/operator-trustlines";
 
 const quoteQuerySchema = z.object({
@@ -13,10 +10,7 @@ const quoteQuerySchema = z.object({
   paid_asset_issuer: z.string().optional().nullable(),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ paymentId: string }> }
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ paymentId: string }> }) {
   const { paymentId } = await params;
   const resolved = await resolvePaymentForHostedCheckout(paymentId);
 
@@ -73,10 +67,9 @@ export async function GET(
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unable to build payment quote",
+        error: error instanceof Error ? error.message : "Unable to build payment quote",
       },
-      { status: 400 }
+      { status: 400 },
     );
   }
 }

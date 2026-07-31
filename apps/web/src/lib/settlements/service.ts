@@ -82,7 +82,9 @@ function mapSettlementRow(
     paid_asset: assets.paid_asset,
     quoted_paid_amount: payment.quotedPaidAmount ?? payment.amount,
     settlement_asset: merchantSettlementAsset,
-    quoted_settlement_amount: payment.quotedSettlementAmount ?? payment.amount,
+    quoted_settlement_amount:
+      payment.quotedSettlementAmount ??
+      (payment.pricingCurrency && payment.pricingAmount ? null : payment.amount),
     platform_fee_amount: payment.platformFeeAmount,
     merchant_settlement_amount: merchantSettlementAmount,
     pricing_amount: payment.pricingAmount,

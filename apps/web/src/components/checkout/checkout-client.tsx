@@ -260,7 +260,9 @@ export function CheckoutClient({
     isLoadingQuote,
     isRefreshingRate,
   });
-  const showQrLoading = hasPricing && (!isQuoteReady || isLoadingQuote);
+  const showQrLoading =
+    isLoading ||
+    !(data?.payment.deposit_address ?? data?.payment.receiving_address);
   const isFetchingQuote = hasPricing && !isQuoteReady;
 
   const refreshCheckout = useCallback(async () => {
@@ -1023,14 +1025,9 @@ export function CheckoutClient({
   const lastAttemptError = data.payment.last_attempt_error;
   const qrDestination =
     data.payment.deposit_address ?? data.payment.receiving_address;
-  const checkoutQrValue =
-    isQuoteReady && displayAmount
-      ? buildCheckoutManualPaymentQrValue({
-          destination: qrDestination,
-          amount: displayAmount,
-          paidAsset: selectedPaidAsset,
-        })
-      : "";
+  const checkoutQrValue = qrDestination
+    ? buildCheckoutManualPaymentQrValue({ destination: qrDestination })
+    : "";
   const settlementLabel = data.payment.settlement_asset.asset_code;
   const isSandbox = data.payment.environment === "sandbox";
   const sourceLabel = getSourceLabel(data.payment.source_type);

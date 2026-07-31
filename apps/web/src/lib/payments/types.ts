@@ -42,7 +42,7 @@ export type SettlementConversionRow = {
   paid_asset: AllowedAssetRef | null;
   quoted_paid_amount: string;
   settlement_asset: AllowedAssetRef;
-  quoted_settlement_amount: string;
+  quoted_settlement_amount: string | null;
   platform_fee_amount?: string | null;
   merchant_settlement_amount?: string | null;
   pricing_amount: string | null;

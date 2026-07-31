@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  isCheckoutQuoteReady,
-  resolveCheckoutDisplayAmount,
-  validatePaymentQuote,
-} from "@/lib/checkout/quote-validation";
+import { isCheckoutQuoteReady, resolveCheckoutDisplayAmount, validatePaymentQuote } from "@/lib/checkout/quote-validation";
 
 const usdc = { asset_code: "USDC", issuer_address: "GISSUER" };
 const xlm = { asset_code: "XLM", issuer_address: null };

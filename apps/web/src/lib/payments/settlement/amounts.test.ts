@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  resolveGrossSettlementAmount,
   resolveMerchantSettlementAmount,
   resolvePaidAssetFallbackSettlementAmounts,
   resolvePlatformFeeAmount,
@@ -56,4 +57,31 @@ test("resolvePaidAssetFallbackSettlementAmounts applies platform fee to received
   assert.equal(amounts.gross, "11.0311354");
   assert.equal(amounts.platformFee, "0.1103113");
   assert.equal(amounts.merchantNet, "10.9208241");
+});
+
+test("resolveGrossSettlementAmount rejects paid amount for cross-asset settlement", () => {
+  const payment = paymentFixture({
+    amount: "2.0000000",
+    quotedPaidAmount: "2.0000000",
+    quotedSettlementAmount: null,
+    paidAsset: "USDC",
+    paidAssetIssuer: "GISSUER",
+    settlementAsset: "XLM",
+    settlementAssetIssuer: null,
+  });
+
+  assert.throws(
+    () => resolveGrossSettlementAmount(payment),
+    /Settlement quote is missing/,
+  );
+});
+
+test("resolveGrossSettlementAmount uses quoted settlement when present", () => {
+  const payment = paymentFixture({
+    quotedSettlementAmount: "10.5000000",
+    paidAsset: "USDC",
+    settlementAsset: "XLM",
+  });
+
+  assert.equal(resolveGrossSettlementAmount(payment), "10.5000000");
 });

@@ -170,8 +170,24 @@ export async function registerEscrowPaymentOnContract(payment: Payment) {
     issuer_address: payment.settlementAssetIssuer,
   };
   const requiredAmount = payment.quotedPaidAmount ?? payment.amount;
+  const crossAsset =
+    payment.paidAsset &&
+    !assetsMatch(
+      {
+        asset_code: payment.paidAsset,
+        issuer_address: payment.paidAssetIssuer,
+      },
+      settlementAsset,
+    );
   const settlementAmount =
-    payment.quotedSettlementAmount ?? payment.merchantSettlementAmount ?? requiredAmount;
+    payment.quotedSettlementAmount ??
+    (!crossAsset ? payment.merchantSettlementAmount ?? requiredAmount : null);
+
+  if (!settlementAmount) {
+    throw new Error(
+      "Settlement quote is required before registering cross-asset payment",
+    );
+  }
   const expiresAt = Math.floor((payment.expiresAt ?? new Date()).getTime() / 1000);
 
   return invokeEscrowContract(payment, (contract) =>

@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CCTP_CHECKOUT_CHAIN_IDS } from "@/lib/cctp/chain-registry";
+import {
+  clearCctpQuotesFromStorage,
+  isCctpRateLockExpired,
+  readCctpQuotesFromStorage,
+  saveCctpQuotesToStorage,
+} from "@/lib/cctp/quote-cache";
 import type { CctpChainId, CctpFeeEstimate } from "@/lib/cctp/types";
 
 const PREFETCH_CHAIN_IDS = CCTP_CHECKOUT_CHAIN_IDS.filter(
@@ -24,14 +30,6 @@ function buildCacheKey(
   amountKey: string,
 ) {
   return `${paymentId}:${sourceChain}:${amountKey}`;
-}
-
-function isRateLockExpired(expiresAt: string | null | undefined) {
-  if (!expiresAt) {
-    return false;
-  }
-
-  return new Date(expiresAt).getTime() <= Date.now();
 }
 
 export function useCctpQuote({
@@ -60,6 +58,22 @@ export function useCctpQuote({
   loadingChainsRef.current = loadingChains;
   lockedExpiresAtRef.current = rateLockExpiresAt ?? null;
 
+  const persistQuotes = useCallback(
+    (quotes: Partial<Record<CctpChainId, CctpFeeEstimate>>) => {
+      if (!amountKey) {
+        return;
+      }
+
+      saveCctpQuotesToStorage(
+        paymentId,
+        amountKey,
+        lockedExpiresAtRef.current,
+        quotes,
+      );
+    },
+    [amountKey, paymentId],
+  );
+
   const markLoading = useCallback((chainId: CctpChainId, loading: boolean) => {
     setLoadingChains((current) => {
       const next = new Set(current);
@@ -73,23 +87,44 @@ export function useCctpQuote({
   }, []);
 
   const reset = useCallback(() => {
+    if (amountKey) {
+      clearCctpQuotesFromStorage(paymentId, amountKey);
+    }
+
     setQuotesByChain({});
     setErrorsByChain({});
     setLoadingChains(new Set());
     inFlightRef.current = new Set();
     lockedExpiresAtRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    reset();
-  }, [paymentId, reset]);
+  }, [amountKey, paymentId]);
 
   useEffect(() => {
     setQuotesByChain({});
     setErrorsByChain({});
     setLoadingChains(new Set());
     inFlightRef.current = new Set();
-  }, [amountKey]);
+  }, [paymentId]);
+
+  useEffect(() => {
+    if (!amountKey) {
+      setQuotesByChain({});
+      setErrorsByChain({});
+      setLoadingChains(new Set());
+      inFlightRef.current = new Set();
+      return;
+    }
+
+    const cached = readCctpQuotesFromStorage(
+      paymentId,
+      amountKey,
+      rateLockExpiresAt ?? null,
+    );
+
+    setQuotesByChain(cached ?? {});
+    setErrorsByChain({});
+    setLoadingChains(new Set());
+    inFlightRef.current = new Set();
+  }, [amountKey, paymentId, rateLockExpiresAt]);
 
   const fetchQuoteForChain = useCallback(
     async (
@@ -104,7 +139,7 @@ export function useCctpQuote({
       if (
         !force &&
         quotesRef.current[chainId] &&
-        !isRateLockExpired(lockedExpiresAtRef.current)
+        !isCctpRateLockExpired(lockedExpiresAtRef.current)
       ) {
         return;
       }
@@ -143,10 +178,14 @@ export function useCctpQuote({
           throw new Error(payload.error ?? "Unable to fetch bridge quote.");
         }
 
-        setQuotesByChain((current) => ({
-          ...current,
-          [chainId]: payload.quote!,
-        }));
+        setQuotesByChain((current) => {
+          const next = {
+            ...current,
+            [chainId]: payload.quote!,
+          };
+          persistQuotes(next);
+          return next;
+        });
       } catch (fetchError) {
         setErrorsByChain((current) => ({
           ...current,
@@ -164,6 +203,7 @@ export function useCctpQuote({
 
             const next = { ...current };
             delete next[chainId];
+            persistQuotes(next);
             return next;
           });
         }
@@ -174,7 +214,7 @@ export function useCctpQuote({
         }
       }
     },
-    [amountKey, markLoading, paymentId],
+    [amountKey, markLoading, paymentId, persistQuotes],
   );
 
   const prefetchAllQuotes = useCallback(
@@ -183,8 +223,23 @@ export function useCctpQuote({
         return;
       }
 
+      const chainsToFetch = PREFETCH_CHAIN_IDS.filter((chainId) => {
+        if (force) {
+          return true;
+        }
+
+        return (
+          !quotesRef.current[chainId] ||
+          isCctpRateLockExpired(lockedExpiresAtRef.current)
+        );
+      });
+
+      if (chainsToFetch.length === 0) {
+        return;
+      }
+
       await Promise.all(
-        PREFETCH_CHAIN_IDS.map((chainId) =>
+        chainsToFetch.map((chainId) =>
           fetchQuoteForChain(
             chainId,
             buildCacheKey(paymentId, chainId, amountKey),
@@ -302,13 +357,16 @@ export function useCctpQuote({
 
           const next = { ...current };
           delete next[sourceChain];
+          persistQuotes(next);
           return next;
         }
 
-        return {
+        const next = {
           ...current,
           [sourceChain]: nextQuote,
         };
+        persistQuotes(next);
+        return next;
       });
     },
     reset,

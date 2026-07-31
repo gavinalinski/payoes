@@ -1,14 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  AllowedAsset,
-  PaymentQuote,
-} from "@/components/checkout/checkout-types";
-import {
-  isQuoteStillValid,
-  validatePaymentQuote,
-} from "@/lib/checkout/quote-validation";
+import type { AllowedAsset, PaymentQuote } from "@/components/checkout/checkout-types";
+import { isQuoteStillValid, validatePaymentQuote } from "@/lib/checkout/quote-validation";
 
 function assetKey(asset: AllowedAsset) {
   return `${asset.asset_code}:${asset.issuer_address ?? ""}`;
@@ -18,10 +12,7 @@ function getQuoteStorageKey(paymentId: string, asset: AllowedAsset) {
   return `payoes:quote:${paymentId}:${asset.asset_code}:${asset.issuer_address ?? ""}`;
 }
 
-function readQuoteFromStorage(
-  paymentId: string,
-  asset: AllowedAsset,
-): PaymentQuote | null {
+function readQuoteFromStorage(paymentId: string, asset: AllowedAsset): PaymentQuote | null {
   if (typeof window === "undefined") {
     return null;
   }
@@ -45,10 +36,7 @@ function saveQuoteToStorage(paymentId: string, quote: PaymentQuote) {
   }
 
   try {
-    localStorage.setItem(
-      getQuoteStorageKey(paymentId, quote.paid_asset),
-      JSON.stringify(quote),
-    );
+    localStorage.setItem(getQuoteStorageKey(paymentId, quote.paid_asset), JSON.stringify(quote));
   } catch {
     // ignore
   }
@@ -66,25 +54,10 @@ type UseCheckoutQuotesOptions = {
   lockedQuotedPaidAmount?: string | null;
 };
 
-export function useCheckoutQuotes({
-  paymentId,
-  allowedAssets,
-  selectedPaidAsset,
-  hasPricing,
-  disabled = false,
-  pricingAmount = null,
-  pricingCurrency = null,
-  lockedQuotedPaidAmount = null,
-}: UseCheckoutQuotesOptions) {
-  const [quotesByAssetKey, setQuotesByAssetKey] = useState<
-    Record<string, PaymentQuote>
-  >({});
-  const [quoteErrorsByAssetKey, setQuoteErrorsByAssetKey] = useState<
-    Record<string, string>
-  >({});
-  const [loadingAssetKeys, setLoadingAssetKeys] = useState<Set<string>>(
-    () => new Set(),
-  );
+export function useCheckoutQuotes({ paymentId, allowedAssets, selectedPaidAsset, hasPricing, disabled = false, pricingAmount = null, pricingCurrency = null, lockedQuotedPaidAmount = null }: UseCheckoutQuotesOptions) {
+  const [quotesByAssetKey, setQuotesByAssetKey] = useState<Record<string, PaymentQuote>>({});
+  const [quoteErrorsByAssetKey, setQuoteErrorsByAssetKey] = useState<Record<string, string>>({});
+  const [loadingAssetKeys, setLoadingAssetKeys] = useState<Set<string>>(() => new Set());
   const quotesRef = useRef(quotesByAssetKey);
   const inFlightRef = useRef<Set<string>>(new Set());
   const lockedQuotedPaidAmountRef = useRef(lockedQuotedPaidAmount);
@@ -140,9 +113,7 @@ export function useCheckoutQuotes({
         params.set("paid_asset_issuer", asset.issuer_address);
       }
 
-      const response = await fetch(
-        `/api/checkout/${paymentId}/quote?${params.toString()}`,
-      );
+      const response = await fetch(`/api/checkout/${paymentId}/quote?${params.toString()}`);
       const quoteData = (await response.json()) as PaymentQuote & {
         error?: string;
       };
@@ -221,10 +192,7 @@ export function useCheckoutQuotes({
         });
         setQuoteErrorsByAssetKey((current) => ({
           ...current,
-          [key]:
-            error instanceof Error
-              ? error.message
-              : "Unable to load payment quote",
+          [key]: error instanceof Error ? error.message : "Unable to load payment quote",
         }));
       } finally {
         inFlightRef.current.delete(key);
@@ -266,9 +234,7 @@ export function useCheckoutQuotes({
       return;
     }
 
-    await Promise.all(
-      assetsToFetch.map((asset) => refreshQuoteForAsset(asset)),
-    );
+    await Promise.all(assetsToFetch.map((asset) => refreshQuoteForAsset(asset)));
   }, [allowedAssets, disabled, hasPricing, readValidCachedQuote, refreshQuoteForAsset]);
 
   const loadQuote = useCallback(async () => {
@@ -276,9 +242,7 @@ export function useCheckoutQuotes({
       return;
     }
 
-    await Promise.all(
-      allowedAssets.map((asset) => refreshQuoteForAsset(asset, { force: true })),
-    );
+    await Promise.all(allowedAssets.map((asset) => refreshQuoteForAsset(asset, { force: true })));
   }, [allowedAssets, disabled, hasPricing, refreshQuoteForAsset]);
 
   useEffect(() => {
@@ -312,20 +276,11 @@ export function useCheckoutQuotes({
   }, [disabled]);
 
   const selectedAssetKey = selectedPaidAsset ? assetKey(selectedPaidAsset) : null;
-  const quote = selectedAssetKey
-    ? (quotesByAssetKey[selectedAssetKey] ?? null)
-    : null;
-  const quoteError = selectedAssetKey
-    ? (quoteErrorsByAssetKey[selectedAssetKey] ?? null)
-    : null;
-  const isLoadingQuote = selectedAssetKey
-    ? loadingAssetKeys.has(selectedAssetKey)
-    : false;
+  const quote = selectedAssetKey ? (quotesByAssetKey[selectedAssetKey] ?? null) : null;
+  const quoteError = selectedAssetKey ? (quoteErrorsByAssetKey[selectedAssetKey] ?? null) : null;
+  const isLoadingQuote = selectedAssetKey ? loadingAssetKeys.has(selectedAssetKey) : false;
 
-  const getQuoteForAsset = useCallback(
-    (asset: AllowedAsset) => quotesByAssetKey[assetKey(asset)] ?? null,
-    [quotesByAssetKey],
-  );
+  const getQuoteForAsset = useCallback((asset: AllowedAsset) => quotesByAssetKey[assetKey(asset)] ?? null, [quotesByAssetKey]);
 
   return {
     quote,

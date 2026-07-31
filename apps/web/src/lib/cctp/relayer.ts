@@ -30,6 +30,7 @@ import {
   processEscrowSettlement,
   registerEscrowDeposit,
 } from "@/lib/payments/settlement/escrow";
+import { ensurePaymentSettlementQuote } from "@/lib/payments/quote-service";
 import { resolveAllowedAsset } from "@/lib/assets/types";
 
 function hexBytes(value: string) {
@@ -182,7 +183,7 @@ export async function relayCctpPayment(payment: Payment) {
   }
 
   const settled = await registerEscrowDeposit({
-    payment: updated,
+    payment: await ensurePaymentSettlementQuote(updated, allowedUsdc),
     depositTxHash: submission.hash,
     payerAddress: signer.publicKey(),
     receivedAmount: complete.receivedAmount,

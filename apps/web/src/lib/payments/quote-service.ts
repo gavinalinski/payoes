@@ -1,9 +1,5 @@
 import { eq } from "drizzle-orm";
-import {
-  allowedAssetsEquivalent,
-  findAllowedAsset,
-  resolveAllowedAsset,
-} from "@/lib/assets/types";
+import { allowedAssetsEquivalent, findAllowedAsset, resolveAllowedAsset } from "@/lib/assets/types";
 import type { AllowedAsset } from "@/lib/assets/types";
 import { db } from "@/lib/db";
 import { invoices, payments, type Payment } from "@/lib/db/schema";
@@ -13,10 +9,7 @@ import { DEFAULT_PAYMENT_SESSION_HOURS } from "@/constants/payments/defaults";
 import { buildPaymentQuote, isQuoteExpired } from "@/lib/pricing/quotes";
 import { applyPaymentQuote, setPaymentPaidAsset, updatePaymentStatus } from "@/lib/payments/service";
 import { isCheckoutProcessingStatus } from "@/lib/checkout/payment-state";
-import {
-  isRetryableFailedPayment,
-  resetPaymentForRetry,
-} from "@/lib/payments/retry";
+import { isRetryableFailedPayment, resetPaymentForRetry } from "@/lib/payments/retry";
 import { processEscrowSettlement } from "@/lib/payments/settlement/escrow";
 import { ensureEscrowPaymentRegistered } from "@/lib/soroban/escrow-contract";
 import { syncEscrowOperatorTrustlines } from "@/lib/stellar/escrow/operator-trustlines";
@@ -25,10 +18,7 @@ export function isPaymentSessionExpired(payment: Payment) {
   return Boolean(payment.expiresAt && payment.expiresAt.getTime() <= Date.now());
 }
 
-export function needsPaymentQuoteRefresh(
-  payment: Payment,
-  paidAsset: AllowedAsset
-) {
+export function needsPaymentQuoteRefresh(payment: Payment, paidAsset: AllowedAsset) {
   if (!payment.pricingCurrency || !payment.pricingAmount) {
     return false;
   }
@@ -44,12 +34,7 @@ export function needsPaymentQuoteRefresh(
       payment.environment,
     );
 
-  return (
-    !payment.quotedPaidAmount ||
-    !payment.quoteExpiresAt ||
-    isQuoteExpired(payment.quoteExpiresAt) ||
-    assetChanged
-  );
+  return !payment.quotedPaidAmount || !payment.quoteExpiresAt || isQuoteExpired(payment.quoteExpiresAt) || assetChanged;
 }
 
 async function resolveInvoiceSessionExpiry(payment: Payment) {
@@ -74,9 +59,7 @@ async function resolveInvoiceSessionExpiry(payment: Payment) {
     return invoice.dueAt;
   }
 
-  return new Date(
-    payment.createdAt.getTime() + DEFAULT_PAYMENT_SESSION_HOURS * 60 * 60 * 1000
-  );
+  return new Date(payment.createdAt.getTime() + DEFAULT_PAYMENT_SESSION_HOURS * 60 * 60 * 1000);
 }
 
 async function resolveInvoicePaymentSessionExpiredError(payment: Payment) {
@@ -84,20 +67,14 @@ async function resolveInvoicePaymentSessionExpiredError(payment: Payment) {
     return "This checkout session has expired. Ask the merchant to send a new payment link.";
   }
 
-  const [invoice] = await db
-    .select({ dueAt: invoices.dueAt })
-    .from(invoices)
-    .where(eq(invoices.id, payment.invoiceId))
-    .limit(1);
+  const [invoice] = await db.select({ dueAt: invoices.dueAt }).from(invoices).where(eq(invoices.id, payment.invoiceId)).limit(1);
 
   return getInvoiceCheckoutSessionExpiredMessage({
     due_at: invoice?.dueAt ?? null,
   });
 }
 
-export async function ensurePayablePayment(
-  payment: Payment
-): Promise<{ payment: Payment; error?: string }> {
+export async function ensurePayablePayment(payment: Payment): Promise<{ payment: Payment; error?: string }> {
   if (payment.status === "completed") {
     return { payment, error: "Payment is already completed" };
   }
@@ -137,8 +114,7 @@ export async function ensurePayablePayment(
 
     return {
       payment,
-      error:
-        "Settlement could not be completed. Please contact the merchant if your funds were not returned.",
+      error: "Settlement could not be completed. Please contact the merchant if your funds were not returned.",
     };
   }
 
@@ -164,10 +140,7 @@ export async function ensurePayablePayment(
   return { payment };
 }
 
-function resolveQuotePaidAsset(
-  payment: Payment,
-  paidAsset: AllowedAsset,
-) {
+function resolveQuotePaidAsset(payment: Payment, paidAsset: AllowedAsset) {
   if (!payment.pricingCurrency || !payment.pricingAmount) {
     throw new Error("This payment does not require a conversion quote");
   }
@@ -177,12 +150,7 @@ function resolveQuotePaidAsset(
   }
 
   const allowed = payment.allowedAssets ?? [];
-  const match = findAllowedAsset(
-    allowed,
-    paidAsset.asset_code,
-    paidAsset.issuer_address,
-    payment.environment,
-  );
+  const match = findAllowedAsset(allowed, paidAsset.asset_code, paidAsset.issuer_address, payment.environment);
 
   if (!match) {
     throw new Error("Selected asset is not allowed for this payment");
@@ -200,36 +168,23 @@ function resolveQuotePaidAsset(
   };
 }
 
-export async function previewPaymentQuote(
-  payment: Payment,
-  paidAsset: AllowedAsset,
-) {
+export async function previewPaymentQuote(payment: Payment, paidAsset: AllowedAsset) {
   const { match, settlementAsset } = resolveQuotePaidAsset(payment, paidAsset);
 
   return buildPaymentQuote({
     pricingAmount: payment.pricingAmount!,
-    pricingCurrency: payment.pricingCurrency as Parameters<
-      typeof buildPaymentQuote
-    >[0]["pricingCurrency"],
+    pricingCurrency: payment.pricingCurrency as Parameters<typeof buildPaymentQuote>[0]["pricingCurrency"],
     paidAsset: match,
     settlementAsset,
   });
 }
 
-export async function refreshPaymentQuote(
-  payment: Payment,
-  paidAsset: AllowedAsset
-) {
-  const { canonicalPaidAsset, settlementAsset, match } = resolveQuotePaidAsset(
-    payment,
-    paidAsset,
-  );
+export async function refreshPaymentQuote(payment: Payment, paidAsset: AllowedAsset) {
+  const { canonicalPaidAsset, settlementAsset, match } = resolveQuotePaidAsset(payment, paidAsset);
 
   const quote = await buildPaymentQuote({
     pricingAmount: payment.pricingAmount!,
-    pricingCurrency: payment.pricingCurrency as Parameters<
-      typeof buildPaymentQuote
-    >[0]["pricingCurrency"],
+    pricingCurrency: payment.pricingCurrency as Parameters<typeof buildPaymentQuote>[0]["pricingCurrency"],
     paidAsset: match,
     settlementAsset,
   });
@@ -253,4 +208,60 @@ export async function refreshPaymentQuote(
   }
 
   return { quote, payment: updated };
+}
+
+export async function ensurePaymentSettlementQuote(
+  payment: Payment,
+  paidAssetInput?: AllowedAsset,
+) {
+  const resolvedPaidAsset: AllowedAsset | null = paidAssetInput
+    ? resolveAllowedAsset(paidAssetInput, payment.environment)
+    : payment.paidAsset
+      ? resolveAllowedAsset(
+          {
+            asset_code: payment.paidAsset,
+            issuer_address: payment.paidAssetIssuer,
+          },
+          payment.environment,
+        )
+      : null;
+
+  if (!payment.pricingCurrency || !payment.pricingAmount || !resolvedPaidAsset) {
+    return payment;
+  }
+
+  const settlementAsset: AllowedAsset = {
+    asset_code: payment.settlementAsset,
+    issuer_address: payment.settlementAssetIssuer,
+  };
+  const crossAsset = !allowedAssetsEquivalent(
+    resolvedPaidAsset,
+    settlementAsset,
+    payment.environment,
+  );
+
+  if (
+    payment.quotedSettlementAmount &&
+    !needsPaymentQuoteRefresh(payment, resolvedPaidAsset)
+  ) {
+    return payment;
+  }
+
+  if (crossAsset && !payment.quotedSettlementAmount) {
+    const { payment: updated } = await refreshPaymentQuote(
+      payment,
+      resolvedPaidAsset,
+    );
+    return updated;
+  }
+
+  if (!needsPaymentQuoteRefresh(payment, resolvedPaidAsset)) {
+    return payment;
+  }
+
+  const { payment: updated } = await refreshPaymentQuote(
+    payment,
+    resolvedPaidAsset,
+  );
+  return updated;
 }

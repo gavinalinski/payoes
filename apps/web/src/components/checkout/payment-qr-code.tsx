@@ -25,6 +25,7 @@ type PaymentQrCodeProps = {
   value: string;
   size?: "sm" | "md";
   className?: string;
+  showLogo?: boolean;
 };
 
 const SIZE_CONFIG = {
@@ -33,7 +34,7 @@ const SIZE_CONFIG = {
     frame: "w-full py-4",
   },
   md: {
-    display: 176,
+    display: 200,
     frame: "w-full py-4",
   },
 } as const;
@@ -73,11 +74,13 @@ async function renderQrCanvas({
   payUri,
   logoUrl,
   displaySize,
+  showLogo,
 }: {
   canvas: HTMLCanvasElement;
   payUri: string;
   logoUrl: string;
   displaySize: number;
+  showLogo: boolean;
 }) {
   const scale = getRenderScale();
   const renderSize = displaySize * scale;
@@ -87,7 +90,7 @@ async function renderQrCanvas({
 
   await QRCode.toCanvas(canvas, payUri, {
     errorCorrectionLevel: "H",
-    margin: 0,
+    margin: 2,
     width: renderSize,
     color: {
       dark: "#171717",
@@ -98,6 +101,10 @@ async function renderQrCanvas({
   canvas.style.width = "100%";
   canvas.style.height = "100%";
   canvas.style.display = "block";
+
+  if (!showLogo) {
+    return false;
+  }
 
   const context = canvas.getContext("2d");
   if (!context) {
@@ -163,6 +170,7 @@ export function PaymentQrCode({
   value,
   size = "md",
   className,
+  showLogo = true,
 }: PaymentQrCodeProps) {
   const config = SIZE_CONFIG[size];
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,28 +179,32 @@ export function PaymentQrCode({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) {
+    if (!canvas || !value.trim()) {
+      setIsReady(false);
+      setUseLogoOverlay(false);
       return;
     }
 
     let cancelled = false;
     setIsReady(false);
+    setUseLogoOverlay(false);
 
     renderQrCanvas({
       canvas,
       payUri: value,
       logoUrl: XLM_LOGO,
       displaySize: config.display,
+      showLogo,
     })
       .then((logoComposited) => {
         if (!cancelled) {
-          setUseLogoOverlay(!logoComposited);
+          setUseLogoOverlay(showLogo && !logoComposited);
           setIsReady(true);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setUseLogoOverlay(true);
+          setUseLogoOverlay(showLogo);
           setIsReady(true);
         }
       });
@@ -200,7 +212,11 @@ export function PaymentQrCode({
     return () => {
       cancelled = true;
     };
-  }, [config.display, value]);
+  }, [config.display, showLogo, value]);
+
+  if (!value.trim()) {
+    return null;
+  }
 
   return (
     <div

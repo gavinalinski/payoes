@@ -1,16 +1,9 @@
-import {
-  createPublicClient,
-  createWalletClient,
-  http,
-  parseAbi,
-} from "viem";
+import { createPublicClient, createWalletClient, http, parseAbi } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 
 const recipient = "0x0C24A9a28A7AD81651efa2c82fCB56831f7598dE" as const;
 const mnemonic = "test test test test test test test test test test test junk";
-const donors = [0, 1].map((index) =>
-  mnemonicToAccount(mnemonic, { addressIndex: index }),
-);
+const donors = [0, 1].map((index) => mnemonicToAccount(mnemonic, { addressIndex: index }));
 
 const chains = [
   {
@@ -36,10 +29,7 @@ const chains = [
   },
 ] as const;
 
-const abi = parseAbi([
-  "function balanceOf(address) view returns (uint256)",
-  "function transfer(address to,uint256 amount) returns (bool)",
-]);
+const abi = parseAbi(["function balanceOf(address) view returns (uint256)", "function transfer(address to,uint256 amount) returns (bool)"]);
 
 async function main() {
   for (const chain of chains) {
@@ -56,17 +46,10 @@ async function main() {
           functionName: "balanceOf",
           args: [donor.address],
         });
-        const sendAmount =
-          balance < chain.target
-            ? balance > 100_000n
-              ? balance - 10_000n
-              : 0n
-            : chain.target;
+        const sendAmount = balance < chain.target ? (balance > 100_000n ? balance - 10_000n : 0n) : chain.target;
 
         if (sendAmount <= 0n) {
-          console.log(
-            `${chain.name}: skip ${donor.address} balance=${balance.toString()}`,
-          );
+          console.log(`${chain.name}: skip ${donor.address} balance=${balance.toString()}`);
           continue;
         }
 
@@ -87,14 +70,11 @@ async function main() {
           args: [recipient, sendAmount],
         });
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        console.log(
-          `${chain.name}: sent ${sendAmount.toString()} from ${donor.address} tx=${hash} status=${receipt.status}`,
-        );
+        console.log(`${chain.name}: sent ${sendAmount.toString()} from ${donor.address} tx=${hash} status=${receipt.status}`);
         sent = true;
         break;
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown transfer error";
+        const message = error instanceof Error ? error.message : "Unknown transfer error";
         console.log(`${chain.name}: donor ${donor.address} failed: ${message}`);
       }
     }
@@ -109,9 +89,7 @@ async function main() {
       functionName: "balanceOf",
       args: [recipient],
     });
-    console.log(
-      `${chain.name}: recipient balance now ${recipientBalance.toString()}\n`,
-    );
+    console.log(`${chain.name}: recipient balance now ${recipientBalance.toString()}\n`);
   }
 }
 

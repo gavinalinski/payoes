@@ -4,12 +4,29 @@ import {
 } from "@/constants/payments/defaults";
 import type { Payment } from "@/lib/db/schema";
 
-export function resolveGrossSettlementAmount(payment: Payment) {
+function isCrossAssetPayment(payment: Payment) {
+  if (!payment.paidAsset) {
+    return false;
+  }
+
   return (
-    payment.quotedSettlementAmount ??
-    payment.quotedPaidAmount ??
-    payment.amount
+    payment.paidAsset !== payment.settlementAsset ||
+    (payment.paidAssetIssuer ?? null) !== (payment.settlementAssetIssuer ?? null)
   );
+}
+
+export function resolveGrossSettlementAmount(payment: Payment) {
+  if (payment.quotedSettlementAmount) {
+    return payment.quotedSettlementAmount;
+  }
+
+  if (isCrossAssetPayment(payment)) {
+    throw new Error(
+      "Settlement quote is missing for cross-asset payment settlement",
+    );
+  }
+
+  return payment.quotedPaidAmount ?? payment.amount;
 }
 
 export function resolvePlatformFeeAmount(payment: Payment) {

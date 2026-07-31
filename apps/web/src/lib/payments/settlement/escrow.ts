@@ -6,7 +6,11 @@ import { isPaymentInProgressStatus } from "@/lib/checkout/payment-state";
 import {
   calculateMerchantSettlementAmount,
 } from "@/constants/payments/defaults";
-import { resolvePaidAssetFallbackSettlementAmounts } from "@/lib/payments/settlement/amounts";
+import {
+  resolveGrossSettlementAmount,
+  resolveMerchantSettlementAmount,
+  resolvePaidAssetFallbackSettlementAmounts,
+} from "@/lib/payments/settlement/amounts";
 import { buildPaidAssetFallbackMetadata } from "@/lib/payments/settlement/fallback";
 import { db } from "@/lib/db";
 import { payments, type Payment } from "@/lib/db/schema";
@@ -17,6 +21,7 @@ import {
   updatePaymentStatus,
 } from "@/lib/payments/service";
 import {
+  ensurePaymentSettlementQuote,
   needsPaymentQuoteRefresh,
   refreshPaymentQuote,
 } from "@/lib/payments/quote-service";
@@ -580,9 +585,7 @@ async function finalizeSuccessfulEscrowSettlement(input: {
     : null;
   const quotedMerchantSettlementAmount =
     settling.merchantSettlementAmount ??
-    calculateMerchantSettlementAmount(
-      settling.quotedSettlementAmount ?? settling.amount,
-    );
+    calculateMerchantSettlementAmount(resolveGrossSettlementAmount(settling));
 
   const finalized = await patchPayment(completed, {
     settlementTxHash: settlement.result.hash,
@@ -636,11 +639,8 @@ async function settleCrossAssetEscrowPayment(input: {
     assetCode: receivedAsset.asset_code,
     issuerAddress: receivedAsset.issuer_address,
   };
-  const grossSettlementAmount =
-    settling.quotedSettlementAmount ?? settling.amount;
-  const merchantSettlementAmount =
-    settling.merchantSettlementAmount ??
-    calculateMerchantSettlementAmount(grossSettlementAmount);
+  const grossSettlementAmount = resolveGrossSettlementAmount(settling);
+  const merchantSettlementAmount = resolveMerchantSettlementAmount(settling);
 
   try {
     const result = await submitEscrowPathPayment({
@@ -767,8 +767,9 @@ export async function processEscrowSettlement(payment: Payment) {
   }
 
   const receivedAsset = paidAsset(payment);
-  const payerAddress = payment.payerAddress;
-  const receivedAmount = payment.receivedAmount;
+  payment = await ensurePaymentSettlementQuote(payment, receivedAsset);
+  const payerAddress = payment.payerAddress!;
+  const receivedAmount = payment.receivedAmount!;
 
   if (isUnderpay(payment, receivedAmount)) {
     return executeRefund(
@@ -807,11 +808,7 @@ export async function processEscrowSettlement(payment: Payment) {
 
   const settling = claimed;
   const escrow = getEscrowConfig(payment.environment);
-  const merchantAmount =
-    payment.merchantSettlementAmount ??
-    calculateMerchantSettlementAmount(
-      payment.quotedSettlementAmount ?? payment.quotedPaidAmount ?? payment.amount
-    );
+  const merchantAmount = resolveMerchantSettlementAmount(settling);
 
   try {
     if (requiresCrossAssetSettlement(settling)) {
