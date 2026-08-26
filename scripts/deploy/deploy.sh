@@ -59,7 +59,13 @@ require_compose() {
 
 maybe_docker_login() {
   if [[ -n "${DOCKERHUB_TOKEN:-}" && -n "${DOCKERHUB_USERNAME:-}" ]]; then
-    echo "${DOCKERHUB_TOKEN}" | docker login -u "${DOCKERHUB_USERNAME}" --password-stdin
+    export DOCKER_CONFIG="${DOCKER_CONFIG:-${DEPLOY_DIR}/.docker}"
+
+    mkdir -p "${DOCKER_CONFIG}"
+
+    echo "${DOCKERHUB_TOKEN}" | docker login \
+      -u "${DOCKERHUB_USERNAME}" \
+      --password-stdin
   fi
 }
 
