@@ -46,6 +46,7 @@ Payoes is a developer first payment infrastructure for Stellar that makes blockc
 
 <p>
   <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#contributing">Contributing</a>
@@ -93,6 +94,58 @@ Payoes bridges this gap by providing a developer first payment infrastructure th
 - **Platform Integrations**  
   Connect Payoes with popular commerce platforms, business applications, and developer tools through ready to use integrations, plugins, APIs, and webhooks.
 
+## Screenshots
+
+Product walkthrough of the Payoes merchant dashboard, hosted checkout, settlement flow, integrations, and KYC onboarding.
+
+### Desktop
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <strong>Landing Page</strong><br />
+      <img src="docs/screenshots/landing-page.png" alt="Payoes landing page" width="360" />
+    </td>
+    <td align="center" width="33%">
+      <strong>Dashboard</strong><br />
+      <img src="docs/screenshots/dashboard.png" alt="Merchant dashboard" width="360" />
+    </td>
+    <td align="center" width="33%">
+      <strong>Payment</strong><br />
+      <img src="docs/screenshots/payment.png" alt="Hosted payment checkout" width="360" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <strong>Settlement</strong><br />
+      <img src="docs/screenshots/settlement.png" alt="Settlement overview" width="360" />
+    </td>
+    <td align="center" width="33%">
+      <strong>Integrations</strong><br />
+      <img src="docs/screenshots/integration.png" alt="Platform integrations" width="360" />
+    </td>
+    <td align="center" width="33%">
+      <strong>KYC Verification</strong><br />
+      <img src="docs/screenshots/kyc.png" alt="KYC verification flow" width="360" />
+    </td>
+  </tr>
+</table>
+
+### Mobile
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Landing Page</strong><br />
+      <img src="docs/screenshots/%5Bmobile%5D%20landing-page.png" alt="Mobile landing page" width="280" />
+    </td>
+    <td align="center" width="50%">
+      <strong>Dashboard</strong><br />
+      <img src="docs/screenshots/%5Bmobile%5D%20dashboard.png" alt="Mobile dashboard" width="280" />
+    </td>
+  </tr>
+</table>
+
 ## Stellar Usage
 
 Payoes is built on Stellar as the settlement layer. customers pay through wallets or QR codes; funds move through on-chain payment routing, path payments, and on-chain verification on Testnet or Mainnet.
@@ -121,6 +174,20 @@ The `Payoes` contract in [`contracts/`](contracts/) is the on-chain payment rout
 | Admin controls                        | Pause switch, fee recipient, authorization signer rotation                          |
 
 Contract events (`payment_registered`, `payment_deposit_received`, `payment_settled`, `payment_refunded`) provide an auditable on-chain trail. Rust unit tests cover legacy pay, same-asset settlement, and underpayment refunds.
+
+#### Deployed Contract (Testnet)
+
+| Field | Value |
+| --- | --- |
+| Deployed contract address | [`CDD7VS6OPAAEHUNHJ2RUTLG5FZZWSWR2GZL5XFQBTQOTIO3ZEY5M6JJS`](https://stellar.expert/explorer/testnet/contract/CDD7VS6OPAAEHUNHJ2RUTLG5FZZWSWR2GZL5XFQBTQOTIO3ZEY5M6JJS) |
+| Transaction hash of a contract call | [`a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee`](https://stellar.expert/explorer/testnet/tx/a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee) (`register_payment`) |
+
+#### Deployed Contract (Mainnet)
+
+| Field | Value |
+| --- | --- |
+| Deployed contract address | [`CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI`](https://stellar.expert/explorer/public/contract/CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI) |
+| Transaction hash of a contract call | [`3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf`](https://stellar.expert/explorer/public/tx/3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf) (`initialize`) |
 
 See the settlement flow diagram in [`docs/architecture/`](docs/architecture/).
 
@@ -302,8 +369,10 @@ CCTP implementation lives under [`apps/web/src/lib/cctp/`](apps/web/src/lib/cctp
 | Payoes SDK                 | https://www.npmjs.com/package/@payoes/sdk                |
 | Demo Video                 | https://www.youtube.com/watch?v=QL7icAGV0t4              |
 | Pitch Deck                 | https://canva.link/r0khw89qvqiv4ft                       |
-| Testnet Smart Contract     | CDD7VS6OPAAEHUNHJ2RUTLG5FZZWSWR2GZL5XFQBTQOTIO3ZEY5M6JJS |
-| **Mainnet** Smart Contract | CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI |
+| Testnet Smart Contract     | [CDD7VS6OPAAEHUNHJ2RUTLG5FZZWSWR2GZL5XFQBTQOTIO3ZEY5M6JJS](https://stellar.expert/explorer/testnet/contract/CDD7VS6OPAAEHUNHJ2RUTLG5FZZWSWR2GZL5XFQBTQOTIO3ZEY5M6JJS) |
+| Testnet Contract Call Tx   | [a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee](https://stellar.expert/explorer/testnet/tx/a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee) (`register_payment`) |
+| **Mainnet** Smart Contract | [CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI](https://stellar.expert/explorer/public/contract/CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI) |
+| Mainnet Contract Call Tx   | [3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf](https://stellar.expert/explorer/public/tx/3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf) (`initialize`) |
 
 ## Requirements
 
