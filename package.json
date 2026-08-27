@@ -31,6 +31,7 @@
     "circuits:build": "bash circuits/withdraw/build.sh",
     "zk:sync": "bash scripts/sync-zk-artifacts.sh",
     "test:zk": "npm run test:zk --workspace=web",
+    "test:contracts": "bash scripts/test-contracts.sh",
     "soroban:deploy": "bash scripts/soroban-deploy-contract.sh",
     "soroban:deploy-shielded-pool": "bash scripts/soroban-deploy-shielded-pool.sh",
     "email:dev": "npm run dev --workspace=@payoes/email",

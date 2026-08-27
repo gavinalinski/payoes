@@ -7,6 +7,20 @@ on:
     branches: [main]
 
 jobs:
+  contracts:
+    name: Smart Contract Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run contract tests
+        run: bash scripts/test-contracts.sh
+
   build:
     name: Build
     runs-on: ubuntu-latest

@@ -1,8 +1,7 @@
 all: test build
 
 test:
-	cargo test -p payoes
-	cargo test -p payoes-shielded-pool
+	bash ../scripts/test-contracts.sh
 
 build:
 	stellar contract build --package payoes

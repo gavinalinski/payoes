@@ -30,6 +30,15 @@ From `contracts/`:
 
 ```bash
 make                              # test + build both crates
+```
+
+From the repo root:
+
+```bash
+npm run test:contracts            # cargo test for all Soroban crates
+```
+
+```bash
 cargo test -p payoes
 cargo test -p payoes-shielded-pool
 stellar contract build --package payoes
