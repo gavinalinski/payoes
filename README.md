@@ -41,12 +41,18 @@ Payoes is a developer first payment infrastructure for Stellar that makes blockc
   <img alt="Node 20+" src="https://img.shields.io/badge/node-%E2%89%A520-5FA04E?logo=nodedotjs&logoColor=white" />
 </a>
 <img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen" />
+<a href="https://github.com/gavinalinski/payoes/actions/workflows/ci.yml">
+  <img alt="CI/CD passes" src="https://github.com/gavinalinski/payoes/actions/workflows/ci.yml/badge.svg" />
+</a>
 
 <br /><br />
 
 <p>
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#user-feedback">User Feedback</a> ·
+  <a href="#social-media">Social</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#contributing">Contributing</a>
@@ -96,7 +102,7 @@ Payoes bridges this gap by providing a developer first payment infrastructure th
 
 ## Screenshots
 
-Product walkthrough of the Payoes merchant dashboard, hosted checkout, settlement flow, integrations, and KYC onboarding.
+Product walkthrough of the Payoes merchant dashboard, hosted checkout, settlement flow, integrations, and KYC onboarding. The UI is fully responsive — the same flows work on desktop and mobile without a separate app.
 
 ### Desktop
 
@@ -145,6 +151,94 @@ Product walkthrough of the Payoes merchant dashboard, hosted checkout, settlemen
     </td>
   </tr>
 </table>
+
+## Testing
+
+Payoes ships automated tests for every Soroban smart contract in [`contracts/`](contracts/). The suite currently runs **24 passing tests** across both crates:
+
+| Crate | Tests | Coverage |
+| --- | --- | --- |
+| `payoes` | 8 | Escrow flow, legacy pay, admin controls, settlement, refunds |
+| `payoes-shielded-pool` | 16 | ZK deposit/withdraw, Merkle tree, Groth16 proof verification, admin |
+
+Run all contract tests from the repo root:
+
+```bash
+npm run test:contracts
+```
+
+Or directly:
+
+```bash
+bash scripts/test-contracts.sh
+```
+
+<p align="center">
+  <img src="docs/tests/screenshot.png" alt="Soroban smart contract test output" width="720" />
+  <br />
+  <sub><code>payoes</code> (8 tests) + <code>shielded-pool</code> (16 tests)</sub>
+</p>
+
+Every push and pull request to `main` runs the full build and contract test suite through our [CI pipeline](https://github.com/gavinalinski/payoes/actions/workflows/ci.yml). Production deploys only proceed after CI passes, via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+## User Feedback
+
+We collect product feedback through a [Google Form](https://docs.google.com/forms/d/1OUQ58Fm-BubDGE2iwsOIeDbnr0Hq1MQdPhS_bAytgtU/preview) and export responses to a [Google Sheet](https://docs.google.com/spreadsheets/d/1TPV_o5M0xm-7b4Ttqf-Vbr32KAgKu9GFKr0sS3h7RI8/edit?usp=sharing) for analysis (downloadable as Excel via **File → Download → Microsoft Excel**).
+
+### What we learned
+
+| Metric | Summary |
+| --- | --- |
+| Total responses | 70+ |
+| Avg. experience score | 4.3 / 5 |
+| Avg. transaction ease | 4.2 / 5 |
+| Avg. UI/UX score | 4.2 / 5 |
+
+**Top positive themes:** easy API integration, clean hosted checkout, fast Stellar settlement, muxed deposit reconciliation, and cross-asset path payments.
+
+**Top improvement requests:** more wallet options, dashboard CSV export, clearer refund docs, recurring/subscription payments, and commerce platform plugins.
+
+### What's next
+
+The roadmap below maps the most common feedback themes to concrete next steps. Items already in progress link to the git commits that shipped or started the work.
+
+| Feedback theme | User ask | Next phase plan | Related commit |
+| --- | --- | --- | --- |
+| Commerce integrations | "Add WooCommerce / Shopify plugin" | Harden Shopify & WooCommerce webhook flows, publish setup guides, and ship one-click install templates | [`6b1225b`](https://github.com/gavinalinski/payoes/commit/6b1225b) — Discord/Slack notification integrations |
+| Wallet coverage | "Support more wallets beyond Freighter" | Expand Stellar Wallets Kit adapters and improve connect-wallet UX on mobile checkout | [`3a861d0`](https://github.com/gavinalinski/payoes/commit/3a861d0) — checkout success UI & wallet kit fixes |
+| Cross-chain USDC | "Pay from EVM chains" | Extend CCTP checkout chains, improve bridge quote clarity, and reduce relayer latency | [`945a351`](https://github.com/gavinalinski/payoes/commit/945a351) — CCTP checkout & settlement |
+| Private payments | "Stronger privacy for payers" | Roll out zk_shielded checkout on Mainnet after KYB verification and pool audits | [`0335e79`](https://github.com/gavinalinski/payoes/commit/0335e79) — shielded private payments |
+| Settlement speed | "Webhooks sometimes arrive late" | Replace polling with Horizon SSE workers for near-real-time deposit detection | [`86ba118`](https://github.com/gavinalinski/payoes/commit/86ba118) — Horizon SSE settlement workers |
+| Smart contract trust | "Is the Soroban contract production-ready?" | Expand contract test coverage, add CI gates, and publish deployment verification in README | [`287daf4`](https://github.com/gavinalinski/payoes/commit/287daf4) — full contract test suite & CI job |
+| Dashboard reporting | "Export data to CSV for accounting" | Add CSV export for payments, settlements, and transactions in the merchant dashboard | _Planned — Q3 2026_ |
+| Refund clarity | "How does the refund flow work?" | Document escrow refund paths and add in-dashboard refund status tracking | _Planned — Q3 2026_ |
+| Recurring billing | "Subscription / recurring payments" | Design invoice schedules with on-chain escrow renewal and webhook billing events | _Planned — Q4 2026_ |
+| UI polish | "Add dark mode" | Ship theme toggle across marketing site, dashboard, and hosted checkout | _Planned — Q3 2026_ |
+
+We review the [exported spreadsheet](https://docs.google.com/spreadsheets/d/1TPV_o5M0xm-7b4Ttqf-Vbr32KAgKu9GFKr0sS3h7RI8/edit?usp=sharing) after each Testnet cohort and reprioritize the roadmap quarterly.
+
+## Social Media
+
+Follow Payoes on X for product updates, demos, and Stellar ecosystem news: [**@payoesofficial**](https://x.com/payoesofficial)
+
+### Launch
+
+Our pinned post introduces Payoes as developer-first payment infrastructure on Stellar — hosted checkout, payment links, webhooks, and near-zero fees with ~5s settlement:
+
+> Accept crypto payments without the infrastructure headache. Payoes runs on Stellar: near-zero fees, settlement in seconds, open source. Hosted checkout, payment links, webhooks — all from your browser. Start free → [payoes.com](https://payoes.com)  
+> `#Stellar` `#Web3`
+
+More posts cover wallet integrations, the analytics dashboard, multi-org roles, and how Stellar settlement compares to traditional card processors — all on the [@payoesofficial profile](https://x.com/payoesofficial).
+
+### Demos & resources
+
+| Content | Link |
+| --- | --- |
+| Product demo video | [YouTube — Payoes walkthrough](https://www.youtube.com/watch?v=QL7icAGV0t4) |
+| Pitch deck | [Canva deck](https://canva.link/r0khw89qvqiv4ft) |
+| Product screenshots | [Screenshots](#screenshots) above |
+
+Posts tag the Stellar ecosystem: `#Stellar` · `#BuildOnStellar` · `#Payoes` · `#Web3` · `#Payments` · `#DevTools`
 
 ## Stellar Usage
 
@@ -365,6 +459,7 @@ CCTP implementation lives under [`apps/web/src/lib/cctp/`](apps/web/src/lib/cctp
 | Resource                   | Link                                                     |
 | -------------------------- | -------------------------------------------------------- |
 | Website                    | https://payoes.com                                       |
+| X (Twitter)                | [@payoesofficial](https://x.com/payoesofficial)          |
 | Documentation              | https://docs.payoes.com                                  |
 | Payoes SDK                 | https://www.npmjs.com/package/@payoes/sdk                |
 | Demo Video                 | https://www.youtube.com/watch?v=QL7icAGV0t4              |
@@ -373,6 +468,8 @@ CCTP implementation lives under [`apps/web/src/lib/cctp/`](apps/web/src/lib/cctp
 | Testnet Contract Call Tx   | [a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee](https://stellar.expert/explorer/testnet/tx/a7cc6f93204306dfe5b3141c86a71d44082c0da6e237910be6498452f02356ee) (`register_payment`) |
 | **Mainnet** Smart Contract | [CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI](https://stellar.expert/explorer/public/contract/CANYTHWVKNUVAM2WZUAKIPP3AD6C5CBDPDDHZPJOPBRJRWRBOVGGZNUI) |
 | Mainnet Contract Call Tx   | [3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf](https://stellar.expert/explorer/public/tx/3bad5589c13d05f97d6059e52ca3a73e312c022585171fb790586cc18f2b3ccf) (`initialize`) |
+| User Feedback Form | [Google Form](https://docs.google.com/forms/d/1OUQ58Fm-BubDGE2iwsOIeDbnr0Hq1MQdPhS_bAytgtU/preview) |
+| User Feedback (Exported Responses) | [Google Sheets](https://docs.google.com/spreadsheets/d/1TPV_o5M0xm-7b4Ttqf-Vbr32KAgKu9GFKr0sS3h7RI8/edit?usp=sharing) |
 
 ## Requirements
 
@@ -408,6 +505,7 @@ For the full local setup (environment variables, docs server), see the [Getting 
 | `npm run db:setup`    | Initialize the database schema.                |
 | `npm run db:studio`   | Open Drizzle Studio for database inspection.   |
 | `npm run docs:dev`    | Start Mintlify docs on port `3001`.            |
+| `npm run test:contracts` | Run all Soroban smart contract tests (`cargo test --workspace`). |
 
 ## Architecture
 
