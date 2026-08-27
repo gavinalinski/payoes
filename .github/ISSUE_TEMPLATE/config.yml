@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/gavinalinski/payoes/blob/main/SECURITY.md
+    about: Report a vulnerability privately using the security policy.
+  - name: Documentation
+    url: https://docs.payoes.com
+    about: Product and integration docs for merchants and developers.
