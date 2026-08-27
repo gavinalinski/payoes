@@ -17,7 +17,7 @@
     "db:seed-demo": "tsx scripts/seed-marketing-demo.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1080.0",
+    "@aws-sdk/client-s3": "^3.1116.0",
     "@base-ui/react": "^1.6.0",
     "@creit.tech/stellar-wallets-kit": "2.5.0",
     "@dub/tailwind-config": "*",
