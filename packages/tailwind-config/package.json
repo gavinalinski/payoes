@@ -5,7 +5,7 @@
   "main": "index.ts",
   "types": "index.ts",
   "devDependencies": {
-    "tailwindcss": "^3.4.4"
+    "tailwindcss": "^4.3.3"
   },
   "dependencies": {
     "@tailwindcss/container-queries": "^0.1.1",

@@ -67,22 +67,22 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
+    "@types/bcryptjs": "^3.0.0",
     "@types/canvas-confetti": "^1.9.0",
-    "@types/node": "^20",
+    "@types/node": "^26",
     "@types/nodemailer": "^8.0.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "autoprefixer": "^10.4.16",
+    "autoprefixer": "^10.6.1",
     "babel-plugin-react-compiler": "1.0.0",
-    "dotenv": "^17.4.2",
-    "drizzle-kit": "^0.31.10",
-    "eslint": "^9",
-    "eslint-config-next": "16.2.10",
-    "postcss-import": "^16.1.0",
-    "tailwindcss": "^3.4.4",
-    "tsx": "^4.20.6",
-    "typescript": "^5"
+    "dotenv": "^18.0.2",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10",
+    "eslint-config-next": "16.3.5",
+    "postcss-import": "^17.0.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7"
   }
 }

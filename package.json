@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "devDependencies": {
-    "tailwindcss": "^3.4.4"
+    "tailwindcss": "^4.3.3"
   },
   "scripts": {
     "build:packages": "npm run build --workspace=@dub/utils && npm run build --workspace=@dub/ui",
